@@ -1,0 +1,78 @@
+# Roadmap
+
+## v0: Steel thread
+
+A proof of concept: the smallest end-to-end path from Claude Code, through the
+proxy, to something you can see in a browser. Nothing is parsed or interpreted.
+
+### Scope
+
+- `npm start` starts one local server that does two jobs:
+  - A pass-through proxy to `https://api.anthropic.com`. You point Claude Code
+    at it with `ANTHROPIC_BASE_URL=http://localhost:<port> claude`.
+  - A web UI on the same server.
+- The proxy forwards every request and response unchanged, including streamed
+  (SSE) responses, so Claude Code behaves exactly as it would without the
+  proxy.
+- Each exchange is kept in memory: method, path, timestamp, request body, and
+  raw response body.
+- The web UI lists the captured exchanges, newest first. Click one to see the
+  raw request and response.
+- Auth headers (`x-api-key`, `authorization`) are never stored or displayed.
+
+### Out of scope
+
+Parsing, persistence, live updates (refreshing the page is fine), and styling.
+
+### Done when
+
+You can run a short Claude Code session through the proxy, open the UI, and
+read the raw JSON that Claude Code sent for each turn.
+
+## v0.1: Make the traffic readable
+
+In v0.1, the UI starts explaining the traffic instead of only showing it. The
+main thing to teach is that **every request resends the whole conversation**.
+The context window is rebuilt from scratch on every turn, and it keeps growing.
+
+### Proposed scope
+
+1. **Decoded request view.** Split each request into its parts: model, system
+   prompt, tool definitions, and messages. Show the messages as a readable
+   conversation instead of raw JSON.
+2. **Reassembled responses.** Rebuild each streamed SSE response into the
+   final message: text, tool calls, and stop reason.
+3. **"What's new" diff.** For each request, show only the messages added since
+   the previous request in the same conversation. This makes the turn-by-turn
+   loop visible: user message, then tool call, then tool result, then the next
+   request.
+4. **Basic classification.** Label requests that aren't part of the main
+   conversation, such as the small side calls that Claude Code makes to
+   generate titles or check quotas. Without labels, these calls make the
+   request list confusing.
+5. **Saving captures.** Write captured exchanges to disk, so a session
+   survives a restart and can be loaded and viewed again later.
+
+### Deferred to later versions
+
+- A wrapper command, so you can run Claude Code through session-xray without
+  changing environment variables or Claude Code settings. For example,
+  `npx session-xray claude` starts the proxy and the web UI, and then starts
+  Claude Code with `ANTHROPIC_BASE_URL` pointing at the proxy. Arguments after
+  `claude` are passed through unchanged.
+- Grouping requests into sessions, and showing subagents as a tree under the
+  conversation that started them.
+- Detecting compaction and showing what the context looked like before and
+  after.
+- Token counts: usage totals for each request, the size of each part of the
+  context, and a chart of context size over time.
+- Cost estimates.
+- Live updates in the UI.
+
+### Open questions
+
+- How should we tell which requests belong to the same conversation?
+  Comparing message prefixes is one option, and request metadata might be
+  another.
+- Should v0.1 show the full system prompt, or a collapsible summary? It's long,
+  but seeing it is part of the lesson.
