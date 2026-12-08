@@ -3,7 +3,6 @@
 import { createStore } from './store.js';
 import { createProxyServer } from './proxy.js';
 import { createUiServer } from './ui-server.js';
-import { createCaptureDir, DEFAULT_CAPTURE_DIR } from './captures.js';
 import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter } from './sessions.js';
 
 // Both servers listen on the loopback interface only. The proxy carries your
@@ -14,7 +13,6 @@ const config = {
   proxyPort: readPort('XRAY_PROXY_PORT', 8787),
   uiPort: readPort('XRAY_UI_PORT', 8788),
   upstream: readUpstream('XRAY_UPSTREAM', 'https://api.anthropic.com'),
-  captureDir: process.env.XRAY_CAPTURE_DIR || DEFAULT_CAPTURE_DIR,
   sessionsDir: process.env.XRAY_SESSIONS_DIR || DEFAULT_SESSIONS_DIR,
 };
 
@@ -26,13 +24,12 @@ const started = [];
 
 // Start the proxy first, so the UI can show the port it got.
 await start('proxy', config.proxyPort, () => createProxyServer({ store, upstream: config.upstream }));
-await start('UI', config.uiPort, () => createUiServer({ store, proxyPort: ports.proxy, captures: createCaptureDir(config.captureDir), sessions }));
+await start('UI', config.uiPort, () => createUiServer({ store, proxyPort: ports.proxy, sessions }));
 
 console.log(`session-xray
 Proxy:       http://localhost:${ports.proxy} -> ${config.upstream}
 UI:          http://localhost:${ports.UI}
 Sessions:    ${config.sessionsDir}
-Captures:    ${config.captureDir}
 Run Claude:  ANTHROPIC_BASE_URL=http://localhost:${ports.proxy} claude`);
 
 async function start(name, port, create) {

@@ -1,9 +1,9 @@
-// The session-xray web UI: loads a capture, analyzes it, and wires the
-// rendered views to the page.
+// The session-xray web UI: lists the recorded sessions, loads and analyzes
+// the selected one, and wires the rendered views to the page.
 
 import { analyze } from './analysis.js';
 import { viewportBox } from './tokens.js';
-import { esc, renderDetail, renderList, tabsFor } from './views.js';
+import { esc, renderDetail, renderList, renderSessions, tabsFor } from './views.js';
 
 const PREFS_KEY = 'session-xray-prefs';
 const savedPrefs = (() => {
@@ -20,14 +20,18 @@ const state = {
   hideSide: !!savedPrefs.hideSide,
   systemExpanded: !!savedPrefs.systemExpanded,
   showOld: false,
-  // { kind: 'live' } or { kind: 'saved', name }.
-  source: { kind: 'live' },
+  // The selected session's id, a UUID or '_no-session'.
+  session: null,
+  sessions: [],
+  skipped: 0,
+  dir: null,
   proxyPort: null,
 };
 
 let items = [];
-let byId = new Map();
+let byKey = new Map();
 
+const $sessions = document.getElementById('sessions');
 const $list = document.getElementById('list');
 const $detail = document.getElementById('detail');
 const $source = document.getElementById('source');
@@ -52,83 +56,62 @@ async function fetchJson(url, options) {
   return body;
 }
 
-async function loadLive() {
+// Loads the list of recorded sessions and renders the session column.
+async function loadSessions() {
+  const result = await fetchJson('/api/sessions');
+  state.sessions = result.sessions;
+  state.proxyPort = result.proxyPort ?? null;
+  state.dir = result.dir ?? null;
+  renderSource();
+  renderSessionColumn();
+}
+
+let loadCount = 0;
+
+// Loads one session's exchanges. If you click another session before this
+// one arrives, the response is dropped.
+async function loadSession(id) {
+  const mine = ++loadCount;
+  let data;
   try {
-    const capture = await fetchJson('/api/capture');
-    state.proxyPort = capture.live?.proxyPort ?? null;
-    setUrlCapture(null);
-    setCapture(capture, { kind: 'live' });
+    data = await fetchJson(`/api/sessions/${encodeURIComponent(id)}`);
   } catch (err) {
-    showError(`Couldn’t load the capture: ${err.message}`);
+    if (mine === loadCount) showError(`Couldn’t load the session: ${err.message}`);
+    return;
   }
+  if (mine !== loadCount) return;
+  items = analyze(data);
+  byKey = new Map(items.map((it) => [it.ex.key, it]));
+  state.skipped = data.skipped ?? 0;
+  if (!byKey.has(state.selected)) state.selected = defaultSelection();
+  setUrlSession(id);
+  render();
 }
 
-// Loads a capture saved in the capture directory. Its name goes in the
-// URL, so refreshing the page shows it again.
-// At startup, the selection comes from the URL, and a capture that can't be
-// loaded falls back to the live capture.
-async function loadSaved(name, { atStartup = false } = {}) {
-  try {
-    const capture = await fetchJson(`/api/captures/${encodeURIComponent(name)}`);
-    if (!atStartup) state.selected = null;
-    setUrlCapture(name);
-    setCapture(capture, { kind: 'saved', name });
-  } catch (err) {
-    toast(`Couldn’t load ${esc(name)}: ${esc(err.message)}`);
-    if (atStartup) loadLive();
-  }
-}
-
-// Loads a capture file that you pick, which can be anywhere on disk.
-async function loadFile(file) {
-  let capture;
-  try {
-    capture = JSON.parse(await file.text());
-  } catch {
-    capture = null;
-  }
-  if (!Array.isArray(capture?.exchanges)) {
-    return toast(`${esc(file.name)} isn’t a session-xray capture.`);
-  }
-  state.selected = null;
-  setUrlCapture(null);
-  setCapture(capture, { kind: 'saved', name: file.name });
-}
-
-async function save() {
-  try {
-    const saved = await fetchJson('/api/captures', { method: 'POST' });
-    toast(`Saved ${saved.exchangeCount} exchange${saved.exchangeCount === 1 ? '' : 's'} to <code>${esc(saved.path)}</code>`);
-  } catch (err) {
-    toast(`Couldn’t save: ${esc(err.message)}`);
-  }
-}
-
-function setUrlCapture(name) {
+function setUrlSession(id) {
   const url = new URL(location.href);
-  if (name) url.searchParams.set('capture', name);
-  else url.searchParams.delete('capture');
+  url.searchParams.set('session', id);
   history.replaceState(null, '', url);
 }
 
-function setCapture(capture, source) {
-  state.source = source;
-  // Exchanges need unique ids for selection and links.
-  const ids = new Set();
-  const exchanges = capture.exchanges.map((ex, i) => {
-    const id = Number.isInteger(ex?.id) && !ids.has(ex.id) ? ex.id : -(i + 1);
-    ids.add(id);
-    return { ...ex, id };
-  });
-  items = analyze({ ...capture, exchanges });
-  byId = new Map(items.map((it) => [it.ex.id, it]));
-  if (!byId.has(state.selected)) state.selected = defaultSelection();
-  render();
+// Reloads the session list and the selected session. If no session was
+// selected, selects the newest.
+async function refresh() {
+  try {
+    await loadSessions();
+  } catch (err) {
+    return toast(`Couldn’t load the sessions: ${esc(err.message)}`);
+  }
+  if (!state.session && state.sessions.length) {
+    state.session = state.sessions[0].id;
+    renderSessionColumn();
+  }
+  if (state.session) await loadSession(state.session);
 }
 
 function defaultSelection() {
   const visible = items.filter((it) => !(state.hideSide && it.cls.kind !== 'main'));
-  return (visible.filter((it) => it.cls.kind === 'main').pop() ?? visible.pop() ?? items[items.length - 1])?.ex.id ?? null;
+  return (visible.filter((it) => it.cls.kind === 'main').pop() ?? visible.pop() ?? items[items.length - 1])?.ex.key ?? null;
 }
 
 function showError(message) {
@@ -147,7 +130,7 @@ function render({ scrollTop = true } = {}) {
 }
 
 function renderDetailPane({ scrollTop = true } = {}) {
-  const item = byId.get(state.selected);
+  const item = byKey.get(state.selected);
   if (item && !tabsFor(item).some(([k]) => k === state.tab)) state.tab = tabsFor(item)[0][0];
   const top = $detail.scrollTop;
   $detail.innerHTML = renderDetail(item, state);
@@ -203,62 +186,19 @@ window.addEventListener('resize', scheduleViewport);
 $detail.addEventListener('toggle', scheduleViewport, true);
 
 function renderSource() {
-  const live = state.source.kind === 'live';
-  if (live) {
-    $source.className = 'source';
-    $source.innerHTML = state.proxyPort
-      ? `<span class="dot"></span>Capturing on <code>localhost:${state.proxyPort}</code>`
-      : `<span class="dot"></span>Live capture`;
-  } else {
-    $source.className = 'source saved';
-    $source.innerHTML = `<span class="dot"></span>Viewing <code>${esc(state.source.name)}</code> · <a id="back-live">Back to live</a>`;
-  }
-  document.getElementById('refresh-btn').hidden = !live;
-  document.getElementById('save-btn').hidden = !live;
+  $source.innerHTML = state.proxyPort
+    ? `<span class="dot"></span>Recording on <code>localhost:${esc(state.proxyPort)}</code>`
+    : `<span class="dot"></span>Recording`;
+  if (state.dir) $source.title = `Sessions are saved in ${state.dir}`;
+}
+
+function renderSessionColumn() {
+  $sessions.innerHTML = renderSessions(state.sessions, state);
 }
 
 // ---------------------------------------------------------------------------
-// Load dialog and toasts
+// Toasts
 // ---------------------------------------------------------------------------
-
-const $modal = document.getElementById('modal-root');
-
-function formatSize(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-async function openLoad() {
-  $modal.innerHTML = `<div class="modal-backdrop" id="backdrop">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="load-title">
-      <h3 id="load-title">Load a capture</h3>
-      <p class="sub" id="load-sub">Loading saved captures…</p>
-      <div id="load-list"></div>
-      <div class="modal-actions">
-        <button class="btn" id="choose-file">Choose file…</button>
-        <button class="btn" id="cancel-load">Cancel</button>
-      </div>
-    </div></div>`;
-  let result;
-  try {
-    result = await fetchJson('/api/captures');
-  } catch (err) {
-    document.getElementById('load-sub').textContent = `Couldn’t list saved captures: ${err.message}`;
-    return;
-  }
-  if (!document.getElementById('load-list')) return; // Closed meanwhile.
-  document.getElementById('load-sub').innerHTML = `Saved captures in <code>${esc(result.dir)}</code>`;
-  document.getElementById('load-list').innerHTML = result.captures.length
-    ? `<ul class="captures">${result.captures
-        .map(
-          (c) => `<li><button data-capture="${esc(c.name)}"><span class="fname">${esc(c.name)}</span><span class="info">${formatSize(c.size)} · ${esc(new Date(c.modified).toLocaleString())}</span></button></li>`,
-        )
-        .join('')}</ul>`
-    : `<p class="sub">No saved captures yet. Use <b>Save capture</b> to save the live capture.</p>`;
-}
-
-const closeModal = () => ($modal.innerHTML = '');
 
 function toast(html) {
   const t = document.createElement('div');
@@ -268,17 +208,18 @@ function toast(html) {
   setTimeout(() => t.remove(), 5000);
 }
 
-// The hash holds the selected exchange and tab, for example #6/request.
+// The hash holds the selected exchange's key and the tab, for example
+// #2026-12-08T18-56-21.104Z_msg_011Cho/request.
 function syncHash() {
   if (state.selected != null) history.replaceState(null, '', `${location.pathname}${location.search}#${state.selected}/${state.tab}`);
 }
 
-function select(id) {
-  if (!byId.has(id)) return;
-  state.selected = id;
+function select(key) {
+  if (!byKey.has(key)) return;
+  state.selected = key;
   state.showOld = false;
   $list.querySelectorAll('.row.selected').forEach((r) => r.classList.remove('selected'));
-  $list.querySelector(`.row[data-id="${id}"]`)?.classList.add('selected');
+  $list.querySelector(`.row[data-id="${CSS.escape(key)}"]`)?.classList.add('selected');
   renderDetailPane();
 }
 
@@ -315,10 +256,10 @@ function scrollToSegment(id) {
 document.addEventListener('click', (e) => {
   const t = e.target;
   const row = t.closest('.row');
-  if (row) return select(Number(row.dataset.id));
+  if (row) return select(row.dataset.id);
   const go = t.closest('[data-go]');
   if (go) {
-    select(Number(go.dataset.go));
+    select(go.dataset.go);
     return $list.querySelector('.row.selected')?.scrollIntoView({ block: 'nearest' });
   }
   const target = t.closest('[data-target]');
@@ -337,40 +278,22 @@ document.addEventListener('click', (e) => {
     savePrefs();
     return renderDetailPane({ scrollTop: false });
   }
-  if (t.closest('#refresh-btn')) return state.source.kind === 'live' ? loadLive() : undefined;
-  if (t.closest('#save-btn')) return save();
-  if (t.closest('#load-btn')) return openLoad();
-  if (t.id === 'cancel-load' || t.id === 'backdrop') return closeModal();
-  if (t.closest('#choose-file')) return document.getElementById('file-input').click();
-  const saved = t.closest('[data-capture]');
-  if (saved) {
-    closeModal();
-    return loadSaved(saved.dataset.capture);
-  }
-  if (t.id === 'back-live') {
+  if (t.closest('#refresh-btn')) return refresh();
+  const sessionRow = t.closest('[data-session]');
+  if (sessionRow && sessionRow.dataset.session !== state.session) {
+    state.session = sessionRow.dataset.session;
     state.selected = null;
-    return loadLive();
+    state.showOld = false;
+    renderSessionColumn();
+    return loadSession(state.session);
   }
-});
-
-document.getElementById('file-input').addEventListener('change', (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = '';
-  if (file) {
-    closeModal();
-    loadFile(file);
-  }
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && $modal.innerHTML) closeModal();
 });
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'hide-side') {
     state.hideSide = e.target.checked;
     savePrefs();
-    if (state.hideSide && byId.get(state.selected)?.cls.kind !== 'main') state.selected = defaultSelection();
+    if (state.hideSide && byKey.get(state.selected)?.cls.kind !== 'main') state.selected = defaultSelection();
     render();
   }
 });
@@ -379,13 +302,12 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   if (e.target.closest?.('input, textarea, select, dialog')) return;
-  if ($modal.innerHTML) return;
-  const ids = [...$list.querySelectorAll('.row')].map((r) => Number(r.dataset.id));
-  const i = ids.indexOf(state.selected);
+  const keys = [...$list.querySelectorAll('.row')].map((r) => r.dataset.id);
+  const i = keys.indexOf(state.selected);
   const j = e.key === 'ArrowDown' ? i + 1 : i - 1;
-  if (j >= 0 && j < ids.length) {
+  if (j >= 0 && j < keys.length) {
     e.preventDefault();
-    select(ids[j]);
+    select(keys[j]);
     $list.querySelector('.row.selected')?.scrollIntoView({ block: 'nearest' });
   }
 });
@@ -394,9 +316,24 @@ document.addEventListener('keydown', (e) => {
 // Start
 // ---------------------------------------------------------------------------
 
-const [hashId, hashTab] = location.hash.slice(1).split('/');
-if (hashId) state.selected = Number(hashId);
+// The hash is #<key>/<tab>. A key never contains a slash.
+const hash = location.hash.slice(1);
+const slash = hash.indexOf('/');
+const hashKey = slash < 0 ? hash : hash.slice(0, slash);
+const hashTab = slash < 0 ? '' : hash.slice(slash + 1);
+if (hashKey) state.selected = hashKey;
 if (hashTab) state.tab = hashTab;
-const startCapture = new URLSearchParams(location.search).get('capture');
-if (startCapture) loadSaved(startCapture, { atStartup: true });
-else loadLive();
+const startSession = new URLSearchParams(location.search).get('session');
+
+try {
+  await loadSessions();
+  if (startSession && !state.sessions.some((s) => s.id === startSession)) {
+    toast(`Session ${esc(startSession)} wasn’t found. Showing the newest session.`);
+  }
+  state.session = state.sessions.some((s) => s.id === startSession) ? startSession : (state.sessions[0]?.id ?? null);
+  renderSessionColumn();
+  if (state.session) await loadSession(state.session);
+  else render();
+} catch (err) {
+  showError(`Couldn’t load the sessions: ${err.message}`);
+}

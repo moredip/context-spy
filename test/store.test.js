@@ -32,14 +32,6 @@ test('the oldest exchanges are dropped past the limit', () => {
   assert.equal(store.update(1, { state: 'complete' }), undefined);
 });
 
-test('snapshot matches the sample capture shape', () => {
-  const store = createStore();
-  store.add({ method: 'GET', path: '/' });
-  const snapshot = store.snapshot();
-  assert.equal(typeof snapshot.startedAt, 'string');
-  assert.equal(snapshot.exchanges.length, 1);
-});
-
 test('onFinish fires once, when an exchange stops being pending', () => {
   const finished = [];
   const store = createStore({ onFinish: (ex) => finished.push(ex) });

@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/ui/analysis.js';
-import { esc, renderDetail, renderList, renderMinimap, tabsFor } from '../src/ui/views.js';
+import { esc, renderDetail, renderList, renderMinimap, renderSessions, tabsFor } from '../src/ui/views.js';
 import { formatTokens } from '../src/ui/tokens.js';
-import { loadSampleCapture } from './helpers.js';
+import { loadSampleCapture as loadRawSampleCapture } from './helpers.js';
 
-const baseState = { selected: null, tab: 'new', hideSide: false, systemExpanded: false, showOld: false, source: { kind: 'live' } };
+// Gives each exchange a key, as the server does.
+const withKeys = (capture) => ({ ...capture, exchanges: capture.exchanges.map((ex) => ({ ...ex, key: `k${ex.id}` })) });
+const loadSampleCapture = async () => withKeys(await loadRawSampleCapture());
+
+const baseState = { selected: null, tab: 'new', hideSide: false, systemExpanded: false, showOld: false, session: null, skipped: 0 };
 
 test('esc escapes HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -16,7 +20,7 @@ test('every tab of every sample exchange renders', async () => {
   for (const item of items) {
     for (const [tab] of tabsFor(item)) {
       for (const showOld of [false, true]) {
-        const html = renderDetail(item, { ...baseState, selected: item.ex.id, tab, showOld, systemExpanded: showOld });
+        const html = renderDetail(item, { ...baseState, selected: item.ex.key, tab, showOld, systemExpanded: showOld });
         assert.match(html, new RegExp(`#${item.ex.id} · `), `#${item.ex.id} ${tab}`);
       }
     }
@@ -27,8 +31,8 @@ test('the What’s new tab explains what was resent', async () => {
   const items = analyze(await loadSampleCapture());
   const html = renderDetail(items[6], { ...baseState, tab: 'new' });
   assert.match(html, /Conversation A · request 3/);
-  assert.match(html, /resends <b>the whole conversation<\/b>: 6 messages\. Only <b>2<\/b> are new since <a class="go" data-go="5">#5<\/a>/);
-  assert.match(html, /The response to <a class="go" data-go="5">#5<\/a>, sent back as history/);
+  assert.match(html, /resends <b>the whole conversation<\/b>: 6 messages\. Only <b>2<\/b> are new since <a class="go" data-go="k5">#5<\/a>/);
+  assert.match(html, /The response to <a class="go" data-go="k5">#5<\/a>, sent back as history/);
   assert.match(html, /Messages 1–4 are the same as in #5/);
   // Only the new messages are shown by default.
   assert.doesNotMatch(html, /message 1</);
@@ -38,7 +42,7 @@ test('side calls explain why they are not part of the conversation', async () =>
   const items = analyze(await loadSampleCapture());
   const suggestion = renderDetail(items[5], { ...baseState, tab: 'request' });
   assert.match(suggestion, /Side call: Prompt suggestion/);
-  assert.match(suggestion, /resends conversation A as of <a class="go" data-go="5">#5<\/a>/);
+  assert.match(suggestion, /resends conversation A as of <a class="go" data-go="k5">#5<\/a>/);
   const quota = renderDetail(items[1], { ...baseState, tab: 'response' });
   assert.match(quota, /rate_limit_error/);
   const aborted = renderDetail(items[7], { ...baseState, tab: 'response' });
@@ -51,6 +55,7 @@ test('captured text is escaped', () => {
     exchanges: [
       {
         id: 1,
+        key: 'k1',
         method: 'POST',
         path: '/v1/messages',
         state: 'complete',
@@ -60,7 +65,7 @@ test('captured text is escaped', () => {
       },
     ],
   });
-  const state = { ...baseState, selected: 1 };
+  const state = { ...baseState, selected: 'k1' };
   const html = [renderList(items, state), ...['new', 'request', 'response', 'raw'].map((tab) => renderDetail(items[0], { ...state, tab }))].join('');
   assert.doesNotMatch(html, /<img/);
 });
@@ -73,7 +78,8 @@ test('the list hides side calls and shows an empty state', async () => {
   assert.equal((hidden.match(/class="row /g) ?? []).length, 3);
   assert.match(all, /Conversations only/);
   assert.match(all, /title="Hide 5 side calls and other requests"/);
-  assert.match(renderList([], baseState), /Nothing captured yet/);
+  assert.match(renderList([], baseState), /Nothing recorded yet/);
+  assert.match(renderList([], { ...baseState, session: 'abc' }), /No exchanges in this session/);
 });
 
 test('exact token usage shows in the list, the header, and the response', async () => {
@@ -159,7 +165,7 @@ test('the What’s new tab gives the token lesson and per-line token counts', as
   const html = renderDetail(follow, { ...baseState, tab: 'new' });
   const newTokens = tk.segments.filter((s) => s.isNew).reduce((a, s) => a + s.tokens, 0);
   const sum = (pred) => tk.segments.filter(pred).reduce((a, s) => a + s.tokens, 0);
-  assert.ok(html.includes(`This request sends <b>${tk.exact ? '' : '≈'}${fmt(tk.total)} tokens</b>. Only <b>≈${fmt(newTokens)}</b> are new since <a class="go" data-go="${follow.prev.ex.id}">#${follow.prev.ex.id}</a>.`));
+  assert.ok(html.includes(`This request sends <b>${tk.exact ? '' : '≈'}${fmt(tk.total)} tokens</b>. Only <b>≈${fmt(newTokens)}</b> are new since <a class="go" data-go="${follow.prev.ex.key}">#${follow.prev.ex.id}</a>.`));
   const tok = (n) => `<span class="tok-est">≈${fmt(n)} tokens</span>`;
   assert.ok(html.includes(tok(sum((s) => s.kind === 'system'))));
   assert.ok(html.includes(tok(sum((s) => s.kind === 'tool'))));
@@ -240,4 +246,57 @@ test('renderMinimap draws a scale at round intervals', () => {
     ['10k', '20k', '30k', '40k', '50k'],
   );
   assert.equal(Number(ticks[0][1]).toFixed(2), ((10 / 57) * 100).toFixed(2));
+});
+
+test('the list foot mentions skipped files', async () => {
+  const items = analyze(await loadSampleCapture());
+  assert.doesNotMatch(renderList(items, baseState), /skipped/);
+  assert.match(renderList(items, { ...baseState, skipped: 2 }), /2 files in this session couldn’t be read and were skipped\./);
+  assert.match(renderList(items, { ...baseState, skipped: 1 }), /1 file in this session couldn’t be read and was skipped\./);
+});
+
+test('list rows and selection use keys, and labels use ids', async () => {
+  const items = analyze(await loadSampleCapture());
+  const html = renderList(items, { ...baseState, selected: 'k3' });
+  assert.match(html, /<button class="row \w+ selected" data-id="k3">/);
+  assert.equal((html.match(/ selected"/g) ?? []).length, 1);
+  assert.match(html, /<span class="num">#3<\/span>/);
+});
+
+test('renderSessions lists sessions in order and marks the selected one', () => {
+  const sessions = [
+    { id: 'aaaa1111-2222-4333-8444-555555555555', exchangeCount: 3, firstSeen: '2026-12-08T10:00:00Z', lastSeen: '2026-12-08T11:00:00Z', firstPrompt: 'Fix the bug' },
+    { id: 'bbbb1111-2222-4333-8444-555555555555', exchangeCount: 1, firstSeen: '2026-12-07T10:00:00Z', lastSeen: '2026-12-07T10:00:00Z', firstPrompt: 'Older' },
+  ];
+  const html = renderSessions(sessions, { session: sessions[1].id });
+  const ids = [...html.matchAll(/data-session="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids, sessions.map((s) => s.id));
+  assert.equal((html.match(/session-row selected/g) ?? []).length, 1);
+  assert.match(html, new RegExp(`session-row selected" data-session="${sessions[1].id}"`));
+  assert.match(html, /title="aaaa1111-2222-4333-8444-555555555555"/);
+  assert.match(html, /· 3 exchanges</);
+  assert.match(html, /· 1 exchange</);
+  assert.match(html, /<div class="session-prompt">Fix the bug<\/div>/);
+});
+
+test('renderSessions labels the no-session group and sessions without a prompt', () => {
+  const base = { exchangeCount: 1, firstSeen: '2026-12-08T10:00:00Z', lastSeen: '2026-12-08T10:00:00Z' };
+  const html = renderSessions(
+    [
+      { ...base, id: '_no-session', firstPrompt: null },
+      { ...base, id: 'aaaa1111-2222-4333-8444-555555555555', firstPrompt: null },
+    ],
+    { session: null },
+  );
+  assert.match(html, /<span class="muted">No session<\/span>/);
+  assert.match(html, /<span class="muted">No prompt yet<\/span>/);
+});
+
+test('renderSessions escapes prompts and ids', () => {
+  const html = renderSessions([{ id: '"><b>', exchangeCount: 1, firstSeen: '2026-12-08T10:00:00Z', lastSeen: '2026-12-08T10:00:00Z', firstPrompt: '<img src=x>' }], { session: null });
+  assert.doesNotMatch(html, /<img|<b>/);
+});
+
+test('renderSessions shows an empty state', () => {
+  assert.match(renderSessions([], { session: null }), /Nothing recorded yet\./);
 });

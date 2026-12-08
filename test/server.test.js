@@ -23,7 +23,6 @@ async function withTmp(fn) {
 // Environment that keeps a server's files inside `dir`.
 const tmpEnv = (dir) => ({
   XRAY_SESSIONS_DIR: path.join(dir, 'sessions'),
-  XRAY_CAPTURE_DIR: path.join(dir, 'captures'),
 });
 
 // Runs server.js and resolves with its exit code and output once it exits,
@@ -125,6 +124,7 @@ test('prints both addresses on startup', () =>
       assert.match(output, /Proxy: +http:\/\/localhost:\d+ -> https:\/\/api\.anthropic\.com/);
       assert.match(output, /UI: +http:\/\/localhost:\d+/);
       assert.ok(output.includes(`Sessions:    ${env.XRAY_SESSIONS_DIR}`));
+      assert.doesNotMatch(output, /Captures:/);
       assert.match(output, /Run Claude: +ANTHROPIC_BASE_URL=http:\/\/localhost:\d+ claude/);
     } finally {
       server.child.kill();

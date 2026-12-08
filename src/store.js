@@ -9,13 +9,10 @@
 export const MAX_EXCHANGES = 1000;
 
 export function createStore({ maxExchanges = MAX_EXCHANGES, onFinish } = {}) {
-  const startedAt = new Date().toISOString();
   const exchanges = [];
   let nextId = 1;
 
   return {
-    startedAt,
-
     // Records a new request and returns its exchange record.
     add({ method, path }) {
       const exchange = {
@@ -64,11 +61,6 @@ export function createStore({ maxExchanges = MAX_EXCHANGES, onFinish } = {}) {
 
     list() {
       return exchanges.slice();
-    },
-
-    // The shape served by GET /api/capture, matching window.SAMPLE_CAPTURE.
-    snapshot() {
-      return { startedAt, exchanges: exchanges.slice() };
     },
   };
 }

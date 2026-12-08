@@ -25,7 +25,7 @@ const clock = (iso, ms = false) => {
   return ms ? `${base}.${pad(d.getMilliseconds(), 3)}` : base;
 };
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
-const link = (id, text) => `<a class="go" data-go="${id}">${text}</a>`;
+const link = (key, text) => `<a class="go" data-go="${esc(key)}">${text}</a>`;
 
 // Text longer than this is shown in a scrolling box.
 const LONG_TEXT = 3000;
@@ -211,7 +211,7 @@ function originOf(msg, index, item) {
   const blocks = blocksOf(msg.content);
   if (k === 'a') {
     if (item.prev && index === item.prevReplyIndex) {
-      return `The response to ${link(item.prev.ex.id, `#${item.prev.ex.id}`)}, sent back as history`;
+      return `The response to ${link(item.prev.ex.key, `#${item.prev.ex.id}`)}, sent back as history`;
     }
     return 'An earlier response, sent back as history';
   }
@@ -367,15 +367,15 @@ export function renderList(items, state) {
     .filter((it) => !(state.hideSide && isNoise(it)));
   const rows = visible
     .map((it) => {
-      const sel = state.selected === it.ex.id ? ' selected' : '';
+      const sel = state.selected === it.ex.key ? ' selected' : '';
       const time = `<span class="time">${clock(it.ex.timestamp)}</span>`;
       if (it.cls.kind !== 'main') {
         const chip = it.cls.kind === 'side' ? '<span class="side-chip">Side call</span>' : `<span class="side-chip">${esc(it.ex.method)}</span>`;
-        return `<button class="row side${sel}" data-id="${it.ex.id}">
+        return `<button class="row side${sel}" data-id="${esc(it.ex.key)}">
           <div class="row-top"><span class="num">#${it.ex.id}</span>${chip}<span class="label">${esc(it.cls.label)}</span>${stateChip(it.ex)}${rowTokens(it)}${time}</div>
         </button>`;
       }
-      return `<button class="row main${sel}" data-id="${it.ex.id}">
+      return `<button class="row main${sel}" data-id="${esc(it.ex.key)}">
         <div class="row-top"><span class="num">#${it.ex.id}</span><span class="conv-chip">${convLabel(it)}</span>${stateChip(it.ex)}${rowTokens(it)}${time}</div>
         <div class="row-summary">${summary(it)}</div>
         ${strip(it)}
@@ -383,16 +383,35 @@ export function renderList(items, state) {
     })
     .join('');
   const foot =
-    state.source.kind === 'live'
-      ? 'Refresh to see new exchanges.'
-      : `End of <code>${esc(state.source.name)}</code>.`;
+    'Refresh to see new exchanges.' +
+    (state.skipped > 0 ? ` ${plural(state.skipped, 'file')} in this session couldn’t be read and ${state.skipped === 1 ? 'was' : 'were'} skipped.` : '');
+  const empty = state.session
+    ? 'No exchanges in this session.'
+    : 'Nothing recorded yet. Start Claude Code with <code>ANTHROPIC_BASE_URL</code> pointing at the proxy, then refresh.';
   return `
     <div class="list-head">
       <span>${plural(items.length, 'exchange')} · newest first</span>
       <label title="Hide ${plural(noise, 'side call or other request', 'side calls and other requests')}"><input type="checkbox" id="hide-side" ${state.hideSide ? 'checked' : ''}> Conversations only</label>
     </div>
-    ${items.length ? rows : `<div class="empty">${state.source.kind === 'live' ? 'Nothing captured yet. Start Claude Code with <code>ANTHROPIC_BASE_URL</code> pointing at the proxy, then refresh.' : 'This capture is empty.'}</div>`}
+    ${items.length ? rows : `<div class="empty">${empty}</div>`}
     <div class="list-foot">${foot}</div>`;
+}
+
+// The session column: one button per recorded session, newest activity first.
+export function renderSessions(sessions, state) {
+  const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const rows = sessions
+    .map((s) => {
+      const prompt = s.id === '_no-session' ? '<span class="muted">No session</span>' : s.firstPrompt ? esc(s.firstPrompt) : '<span class="muted">No prompt yet</span>';
+      return `<button class="session-row${s.id === state.session ? ' selected' : ''}" data-session="${esc(s.id)}" title="${esc(s.id)}">
+        <div class="session-prompt">${prompt}</div>
+        <div class="session-meta">${when(s.lastSeen)} · ${plural(s.exchangeCount, 'exchange')}</div>
+      </button>`;
+    })
+    .join('');
+  return `
+    <div class="list-head"><span>Sessions</span></div>
+    ${sessions.length ? rows : '<div class="empty">Nothing recorded yet.</div>'}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,7 +491,7 @@ export function renderDetail(item, state) {
   let explain = '';
   if (item.cls.kind !== 'main' && tab !== 'raw' && item.cls.explain) {
     const fork = item.forkOf
-      ? ` It resends conversation ${esc(item.forkOf.conv.name)} as of ${link(item.forkOf.ex.id, `#${item.forkOf.ex.id}`)}, plus what’s at the end.`
+      ? ` It resends conversation ${esc(item.forkOf.conv.name)} as of ${link(item.forkOf.ex.key, `#${item.forkOf.ex.id}`)}, plus what’s at the end.`
       : '';
     explain = `<div class="section callout"><b>Not part of the conversation.</b> ${esc(item.cls.explain)}${fork}</div>`;
   } else if (item.cls.kind === 'other') {
@@ -522,9 +541,9 @@ function viewWhatsNew(item, state) {
   if (!prev) {
     lesson = `<p>This is the first request in conversation ${esc(item.conv.name)}. Everything is new: the system prompt, ${plural(toolCount, 'tool definition')}, and ${plural(n, 'message')}.</p>`;
   } else {
-    lesson = `<p>This request resends <b>the whole conversation</b>: ${plural(n, 'message')}. Only <b>${newCount}</b> ${newCount === 1 ? 'is' : 'are'} new since ${link(prev.ex.id, `#${prev.ex.id}`)}.</p>`;
+    lesson = `<p>This request resends <b>the whole conversation</b>: ${plural(n, 'message')}. Only <b>${newCount}</b> ${newCount === 1 ? 'is' : 'are'} new since ${link(prev.ex.key, `#${prev.ex.id}`)}.</p>`;
     if (item.changedCount) {
-      lesson += `<p class="changed-note">${plural(item.changedCount, 'message')} from ${link(prev.ex.id, `#${prev.ex.id}`)} ${item.changedCount === 1 ? 'was' : 'were'} changed or dropped, so ${item.changedCount === 1 ? 'it counts' : 'they count'} as new here.</p>`;
+      lesson += `<p class="changed-note">${plural(item.changedCount, 'message')} from ${link(prev.ex.key, `#${prev.ex.id}`)} ${item.changedCount === 1 ? 'was' : 'were'} changed or dropped, so ${item.changedCount === 1 ? 'it counts' : 'they count'} as new here.</p>`;
     }
   }
   const tk = item.tokens;
@@ -532,7 +551,7 @@ function viewWhatsNew(item, state) {
   if (tk) {
     const total = `${tk.exact ? '' : '≈'}${formatTokens(tk.total)}`;
     lesson += prev
-      ? `<p class="token-lesson">This request sends <b>${total} tokens</b>. Only <b>≈${formatTokens(sumOf((s) => s.isNew))}</b> are new since ${link(prev.ex.id, `#${prev.ex.id}`)}.</p>`
+      ? `<p class="token-lesson">This request sends <b>${total} tokens</b>. Only <b>≈${formatTokens(sumOf((s) => s.isNew))}</b> are new since ${link(prev.ex.key, `#${prev.ex.id}`)}.</p>`
       : `<p class="token-lesson">This request sends <b>${total} tokens</b>.</p>`;
   }
   lesson += strip(item, { big: true }) + LEGEND;
@@ -561,11 +580,11 @@ function viewWhatsNew(item, state) {
   const next = item.next;
   const backIn =
     next && next.prevReplyIndex >= 0
-      ? `<div class="callout next-note">This reply comes back as message ${next.prevReplyIndex + 1} in ${link(next.ex.id, `#${next.ex.id}`)}.</div>`
+      ? `<div class="callout next-note">This reply comes back as message ${next.prevReplyIndex + 1} in ${link(next.ex.key, `#${next.ex.id}`)}.</div>`
       : '';
   const nav = `<div class="nav-turns">
-    <span>${prev ? link(prev.ex.id, `← Request ${prev.turn} (#${prev.ex.id})`) : ''}</span>
-    <span>${next ? link(next.ex.id, `Request ${next.turn} (#${next.ex.id}) →`) : ''}</span>
+    <span>${prev ? link(prev.ex.key, `← Request ${prev.turn} (#${prev.ex.id})`) : ''}</span>
+    <span>${next ? link(next.ex.key, `Request ${next.turn} (#${next.ex.id}) →`) : ''}</span>
   </div>`;
 
   return `
