@@ -10,6 +10,7 @@ const STATIC_FILES = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/views.js': ['views.js', 'text/javascript; charset=utf-8'],
   '/analysis.js': ['analysis.js', 'text/javascript; charset=utf-8'],
+  '/tokens.js': ['tokens.js', 'text/javascript; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
 };
 

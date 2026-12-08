@@ -52,6 +52,20 @@ test('the UI scripts and stylesheet are served with the right types', async () =
   assert.match((await request(port, { path: '/app.js' })).body.toString(), /fetchJson\('\/api\/capture'\)/);
 });
 
+test('every module the UI imports is served', async () => {
+  const seen = new Set();
+  const queue = ['/app.js'];
+  while (queue.length) {
+    const path = queue.pop();
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const res = await request(port, { path });
+    assert.equal(res.status, 200, path);
+    for (const [, name] of res.body.toString().matchAll(/from '\.\/([\w.-]+\.js)'/g)) queue.push(`/${name}`);
+  }
+  assert.ok(seen.has('/tokens.js'));
+});
+
 test('files outside the static list are not served', async () => {
   for (const path of ['/index.html', '/../server.js', '/%2e%2e/server.js', '/ui/app.js', '/constructor']) {
     assert.equal((await request(port, { path })).status, 404, path);
