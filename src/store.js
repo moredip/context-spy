@@ -1,7 +1,7 @@
 // In-memory store for captured exchanges.
 //
 // Exchanges are kept oldest first, in the same shape as
-// mockups/sample-data.js. Nothing is persisted: a restart starts empty.
+// test/fixtures/sample-data.js. Nothing is persisted: a restart starts empty.
 
 // Caps memory use in a long session. Older exchanges are dropped first.
 export const MAX_EXCHANGES = 1000;

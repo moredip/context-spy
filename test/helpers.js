@@ -57,12 +57,12 @@ export async function waitFor(check, { timeoutMs = 2000 } = {}) {
   }
 }
 
-// Loads the sample capture from mockups/sample-data.js. The file is a
+// Loads the sample capture from test/fixtures/sample-data.js. The file is a
 // browser script that sets window.SAMPLE_CAPTURE, so run it in a sandbox.
 export async function loadSampleCapture() {
   const { readFile } = await import('node:fs/promises');
   const vm = await import('node:vm');
-  const source = await readFile(new URL('../mockups/sample-data.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('./fixtures/sample-data.js', import.meta.url), 'utf8');
   const sandbox = { window: {} };
   vm.runInNewContext(source, sandbox);
   // Round-trip through JSON so the objects belong to this realm, which

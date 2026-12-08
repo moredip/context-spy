@@ -1,4 +1,4 @@
-// Sample capture shared by the UI mockups and the tests.
+// Sample capture used by the tests.
 //
 // This is a real capture of a short interactive Claude Code session
 // (version 2.1.339), recorded through session-xray, then anonymized and

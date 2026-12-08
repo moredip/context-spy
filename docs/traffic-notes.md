@@ -3,7 +3,7 @@
 These notes come from real captures of Claude Code 2.1.339, taken through
 session-xray in December 2026. One capture is a `claude -p` run with a
 follow-up (`--continue`). The other is a short interactive session, which is
-the basis for [`mockups/sample-data.js`](../mockups/sample-data.js). Claude
+the basis for [`test/fixtures/sample-data.js`](../test/fixtures/sample-data.js). Claude
 Code changes often, so treat these notes as a snapshot.
 
 ## Endpoints
