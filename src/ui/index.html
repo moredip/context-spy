@@ -13,12 +13,16 @@
     <div id="source" class="source"></div>
     <div class="spacer"></div>
     <button class="btn" id="refresh-btn" title="Load the exchanges captured since the page loaded">Refresh</button>
+    <button class="btn" id="save-btn" title="Save the live capture to disk">Save capture</button>
+    <button class="btn" id="load-btn" title="Open a saved capture">Load capture…</button>
+    <input type="file" id="file-input" accept=".json,application/json" hidden>
   </header>
   <div class="main">
     <nav class="list" id="list" aria-label="Captured exchanges"></nav>
     <main class="detail" id="detail"></main>
   </div>
 </div>
+<div id="modal-root"></div>
 <script type="module" src="/app.js"></script>
 </body>
 </html>

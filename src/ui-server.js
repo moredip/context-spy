@@ -2,6 +2,7 @@
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createCaptureDir } from './captures.js';
 
 // The UI is plain files with no build step. Only these paths are served.
 const STATIC_FILES = {
@@ -20,7 +21,7 @@ const STATIC_FILES = {
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // `proxyPort` is only shown in the UI, so it can be left out.
-export function createUiServer({ store, proxyPort = null }) {
+export function createUiServer({ store, proxyPort = null, captures = createCaptureDir() }) {
   return http.createServer(async (req, res) => {
     let url;
     try {
@@ -46,8 +47,60 @@ export function createUiServer({ store, proxyPort = null }) {
       return send(res, 200, 'application/json', JSON.stringify({ ...store.snapshot(), live: { proxyPort } }));
     }
 
+    if (url.pathname === '/api/captures' && req.method === 'GET') {
+      try {
+        return sendJson(res, 200, { dir: captures.dir, captures: await captures.list() });
+      } catch (err) {
+        return sendJson(res, 500, { error: `Couldn't list saved captures: ${err.message}` });
+      }
+    }
+
+    if (url.pathname === '/api/captures' && req.method === 'POST') {
+      // A page on another site can send a POST here even though it can't
+      // read the response. Browsers always send Origin with a POST, so only
+      // accept one from this UI.
+      if (!isLocalOrigin(req.headers.origin)) return sendJson(res, 403, { error: 'Forbidden: cross-site request' });
+      try {
+        return sendJson(res, 201, await captures.save(store.snapshot()));
+      } catch (err) {
+        return sendJson(res, 500, { error: `Couldn't save the capture: ${err.message}` });
+      }
+    }
+
+    const match = url.pathname.match(/^\/api\/captures\/([^/]+)$/);
+    if (match && req.method === 'GET') {
+      let name;
+      try {
+        name = decodeURIComponent(match[1]);
+      } catch {
+        return sendJson(res, 400, { error: 'Bad capture name' });
+      }
+      try {
+        return sendJson(res, 200, await captures.load(name));
+      } catch (err) {
+        const status = { EBADNAME: 400, ENOENT: 404, EBADCAPTURE: 422 }[err.code] ?? 500;
+        const message = err.code === 'ENOENT' ? `No saved capture named ${name}` : err.message;
+        return sendJson(res, status, { error: message });
+      }
+    }
+
     return send(res, 404, 'text/plain', 'Not found\n');
   });
+}
+
+// Accepts a missing Origin, which non-browser clients such as curl send.
+function isLocalOrigin(origin) {
+  if (origin === undefined) return true;
+  try {
+    const url = new URL(origin);
+    return url.protocol === 'http:' && LOCAL_HOSTNAMES.has(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function sendJson(res, status, body) {
+  send(res, status, 'application/json', JSON.stringify(body));
 }
 
 function send(res, status, contentType, body) {

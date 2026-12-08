@@ -2,7 +2,7 @@
 // rendered views to the page.
 
 import { analyze } from './analysis.js';
-import { renderDetail, renderList, tabsFor } from './views.js';
+import { esc, renderDetail, renderList, tabsFor } from './views.js';
 
 const PREFS_KEY = 'session-xray-prefs';
 const savedPrefs = (() => {
@@ -55,15 +55,71 @@ async function loadLive() {
   try {
     const capture = await fetchJson('/api/capture');
     state.proxyPort = capture.live?.proxyPort ?? null;
+    setUrlCapture(null);
     setCapture(capture, { kind: 'live' });
   } catch (err) {
     showError(`Couldn’t load the capture: ${err.message}`);
   }
 }
 
+// Loads a capture saved in the capture directory. Its name goes in the
+// URL, so refreshing the page shows it again.
+// At startup, the selection comes from the URL, and a capture that can't be
+// loaded falls back to the live capture.
+async function loadSaved(name, { atStartup = false } = {}) {
+  try {
+    const capture = await fetchJson(`/api/captures/${encodeURIComponent(name)}`);
+    if (!atStartup) state.selected = null;
+    setUrlCapture(name);
+    setCapture(capture, { kind: 'saved', name });
+  } catch (err) {
+    toast(`Couldn’t load ${esc(name)}: ${esc(err.message)}`);
+    if (atStartup) loadLive();
+  }
+}
+
+// Loads a capture file that you pick, which can be anywhere on disk.
+async function loadFile(file) {
+  let capture;
+  try {
+    capture = JSON.parse(await file.text());
+  } catch {
+    capture = null;
+  }
+  if (!Array.isArray(capture?.exchanges)) {
+    return toast(`${esc(file.name)} isn’t a session-xray capture.`);
+  }
+  state.selected = null;
+  setUrlCapture(null);
+  setCapture(capture, { kind: 'saved', name: file.name });
+}
+
+async function save() {
+  try {
+    const saved = await fetchJson('/api/captures', { method: 'POST' });
+    toast(`Saved ${saved.exchangeCount} exchange${saved.exchangeCount === 1 ? '' : 's'} to <code>${esc(saved.path)}</code>`);
+  } catch (err) {
+    toast(`Couldn’t save: ${esc(err.message)}`);
+  }
+}
+
+function setUrlCapture(name) {
+  const url = new URL(location.href);
+  if (name) url.searchParams.set('capture', name);
+  else url.searchParams.delete('capture');
+  history.replaceState(null, '', url);
+}
+
 function setCapture(capture, source) {
   state.source = source;
-  items = analyze(capture);
+  // Exchanges need unique ids for selection and links.
+  const ids = new Set();
+  const exchanges = capture.exchanges.map((ex, i) => {
+    const id = Number.isInteger(ex?.id) && !ids.has(ex.id) ? ex.id : -(i + 1);
+    ids.add(id);
+    return { ...ex, id };
+  });
+  items = analyze({ ...capture, exchanges });
   byId = new Map(items.map((it) => [it.ex.id, it]));
   if (!byId.has(state.selected)) state.selected = defaultSelection();
   render();
@@ -75,14 +131,9 @@ function defaultSelection() {
 }
 
 function showError(message) {
-  $detail.innerHTML = `<div class="detail-inner"><div class="callout warn">${escapeText(message)}</div></div>`;
+  $detail.innerHTML = `<div class="detail-inner"><div class="callout warn">${esc(message)}</div></div>`;
 }
 
-const escapeText = (s) => {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-};
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -104,12 +155,69 @@ function renderDetailPane({ scrollTop = true } = {}) {
 }
 
 function renderSource() {
-  if (state.source.kind === 'live') {
+  const live = state.source.kind === 'live';
+  if (live) {
     $source.className = 'source';
     $source.innerHTML = state.proxyPort
       ? `<span class="dot"></span>Capturing on <code>localhost:${state.proxyPort}</code>`
       : `<span class="dot"></span>Live capture`;
+  } else {
+    $source.className = 'source saved';
+    $source.innerHTML = `<span class="dot"></span>Viewing <code>${esc(state.source.name)}</code> · <a id="back-live">Back to live</a>`;
   }
+  document.getElementById('refresh-btn').hidden = !live;
+  document.getElementById('save-btn').hidden = !live;
+}
+
+// ---------------------------------------------------------------------------
+// Load dialog and toasts
+// ---------------------------------------------------------------------------
+
+const $modal = document.getElementById('modal-root');
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+async function openLoad() {
+  $modal.innerHTML = `<div class="modal-backdrop" id="backdrop">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="load-title">
+      <h3 id="load-title">Load a capture</h3>
+      <p class="sub" id="load-sub">Loading saved captures…</p>
+      <div id="load-list"></div>
+      <div class="modal-actions">
+        <button class="btn" id="choose-file">Choose file…</button>
+        <button class="btn" id="cancel-load">Cancel</button>
+      </div>
+    </div></div>`;
+  let result;
+  try {
+    result = await fetchJson('/api/captures');
+  } catch (err) {
+    document.getElementById('load-sub').textContent = `Couldn’t list saved captures: ${err.message}`;
+    return;
+  }
+  if (!document.getElementById('load-list')) return; // Closed meanwhile.
+  document.getElementById('load-sub').innerHTML = `Saved captures in <code>${esc(result.dir)}</code>`;
+  document.getElementById('load-list').innerHTML = result.captures.length
+    ? `<ul class="captures">${result.captures
+        .map(
+          (c) => `<li><button data-capture="${esc(c.name)}"><span class="fname">${esc(c.name)}</span><span class="info">${formatSize(c.size)} · ${esc(new Date(c.modified).toLocaleString())}</span></button></li>`,
+        )
+        .join('')}</ul>`
+    : `<p class="sub">No saved captures yet. Use <b>Save capture</b> to save the live capture.</p>`;
+}
+
+const closeModal = () => ($modal.innerHTML = '');
+
+function toast(html) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = html;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 5000);
 }
 
 // The hash holds the selected exchange and tab, for example #6/request.
@@ -154,6 +262,32 @@ document.addEventListener('click', (e) => {
     return renderDetailPane({ scrollTop: false });
   }
   if (t.closest('#refresh-btn')) return state.source.kind === 'live' ? loadLive() : undefined;
+  if (t.closest('#save-btn')) return save();
+  if (t.closest('#load-btn')) return openLoad();
+  if (t.id === 'cancel-load' || t.id === 'backdrop') return closeModal();
+  if (t.closest('#choose-file')) return document.getElementById('file-input').click();
+  const saved = t.closest('[data-capture]');
+  if (saved) {
+    closeModal();
+    return loadSaved(saved.dataset.capture);
+  }
+  if (t.id === 'back-live') {
+    state.selected = null;
+    return loadLive();
+  }
+});
+
+document.getElementById('file-input').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) {
+    closeModal();
+    loadFile(file);
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $modal.innerHTML) closeModal();
 });
 
 document.addEventListener('change', (e) => {
@@ -169,7 +303,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   if (e.target.closest?.('input, textarea, select, dialog')) return;
-  if (document.querySelector('dialog[open]')) return;
+  if ($modal.innerHTML) return;
   const ids = [...$list.querySelectorAll('.row')].map((r) => Number(r.dataset.id));
   const i = ids.indexOf(state.selected);
   const j = e.key === 'ArrowDown' ? i + 1 : i - 1;
@@ -187,4 +321,6 @@ document.addEventListener('keydown', (e) => {
 const [hashId, hashTab] = location.hash.slice(1).split('/');
 if (hashId) state.selected = Number(hashId);
 if (hashTab) state.tab = hashTab;
-loadLive();
+const startCapture = new URLSearchParams(location.search).get('capture');
+if (startCapture) loadSaved(startCapture, { atStartup: true });
+else loadLive();
