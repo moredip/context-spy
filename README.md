@@ -71,7 +71,16 @@ raw bodies.
 
 The **Request** tab lists the request in the order the model reads it: tools,
 then the system prompt, then messages. This is also the order of the prompt
-cache prefix.
+cache prefix. A dashed "Cached above" line marks where the part that was read
+from the prompt cache ends. Faded messages aren't the same thing: a message
+is faded because it was in the previous request, whether or not it was
+cached.
+
+To place the line, session-xray looks for an earlier request whose cache
+write ended exactly where this request's cache read ends, which is usually
+the previous request or a side call. When it finds none, for example on the
+first request of a session, it places the line at the nearest
+`cache_control` breakpoint and marks the position as estimated.
 
 #### Token counts
 

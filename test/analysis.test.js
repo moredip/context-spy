@@ -212,3 +212,19 @@ test('analyze copes with unreadable and pending exchanges', () => {
     ['other', 'other', 'other'],
   );
 });
+
+test('analyze finds where each cache read ends', async () => {
+  const items = analyze(await loadSampleCapture());
+  const byId = Object.fromEntries(items.map((it) => [it.ex.id, it]));
+  const ends = (id) => byId[id].tokens.cacheEnd && [byId[id].tokens.cacheEnd.after, byId[id].tokens.cacheEnd.exact];
+  // Nothing read from the cache.
+  assert.equal(byId[3].tokens.cacheEnd, null);
+  // The first request read a cache that no captured request wrote, so the
+  // line goes at its nearest breakpoint, in the system prompt.
+  assert.deepEqual(ends(4), ['seg-system-1', false]);
+  // Each later read covers exactly what an earlier request read and wrote.
+  assert.deepEqual(ends(5), ['seg-msg-1', true]); // #4's write.
+  assert.deepEqual(ends(6), ['seg-msg-3', true]); // #5's write.
+  assert.deepEqual(ends(7), ['seg-msg-4', true]); // The side call #6's write.
+  assert.deepEqual(ends(8), ['seg-msg-5', true]); // #7's write.
+});
