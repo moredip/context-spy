@@ -26,7 +26,7 @@ const started = [];
 
 // Start the proxy first, so the UI can show the port it got.
 await start('proxy', config.proxyPort, () => createProxyServer({ store, upstream: config.upstream }));
-await start('UI', config.uiPort, () => createUiServer({ store, proxyPort: ports.proxy, captures: createCaptureDir(config.captureDir) }));
+await start('UI', config.uiPort, () => createUiServer({ store, proxyPort: ports.proxy, captures: createCaptureDir(config.captureDir), sessions }));
 
 console.log(`session-xray
 Proxy:       http://localhost:${ports.proxy} -> ${config.upstream}

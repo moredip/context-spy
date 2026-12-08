@@ -232,8 +232,10 @@ test('read sorts by file name, numbers from 1, and skips bad files', () =>
     await writeFile(path.join(sessionDir, '2026-12-08T01-29-03.000Z_noexchange.json'), JSON.stringify({ ...valid, exchange: null }));
     await writeFile(path.join(sessionDir, '.2026-12-08T01-29-04.000Z_hidden.json'), JSON.stringify(valid));
     await writeFile(path.join(sessionDir, 'notes.txt'), 'hi');
+    await writeFile(path.join(sessionDir, 'notes.json'), '{}');
 
     const read = await sessions.read(SAMPLE_SESSION);
+    assert.deepEqual((await sessions.list())[0].lastSeen, byId(7).timestamp);
     assert.equal(read.skipped, 4);
     assert.deepEqual(
       read.exchanges.map((e) => e.timestamp),

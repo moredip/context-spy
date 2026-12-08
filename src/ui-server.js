@@ -3,6 +3,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createCaptureDir } from './captures.js';
+import { createSessionsDir, firstPromptOf, isSessionDirName, sessionDirName, sessionIdOfExchange } from './sessions.js';
 
 // The UI is plain files with no build step. Only these paths are served.
 const STATIC_FILES = {
@@ -22,7 +23,7 @@ const STATIC_FILES = {
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // `proxyPort` is only shown in the UI, so it can be left out.
-export function createUiServer({ store, proxyPort = null, captures = createCaptureDir() }) {
+export function createUiServer({ store, proxyPort = null, captures = createCaptureDir(), sessions = createSessionsDir() }) {
   return http.createServer(async (req, res) => {
     let url;
     try {
@@ -85,8 +86,86 @@ export function createUiServer({ store, proxyPort = null, captures = createCaptu
       }
     }
 
+    if (url.pathname === '/api/sessions' && req.method === 'GET') {
+      try {
+        const listed = mergePendingIntoList(await sessions.list(), store.pending());
+        return sendJson(res, 200, { dir: sessions.dir, proxyPort, sessions: listed });
+      } catch (err) {
+        return sendJson(res, 500, { error: `Couldn't list sessions: ${err.message}` });
+      }
+    }
+
+    const sessionMatch = url.pathname.match(/^\/api\/sessions\/([^/]+)$/);
+    if (sessionMatch && req.method === 'GET') {
+      let id;
+      try {
+        id = decodeURIComponent(sessionMatch[1]);
+      } catch {
+        return sendJson(res, 400, { error: 'Bad session id' });
+      }
+      if (!isSessionDirName(id)) return sendJson(res, 400, { error: 'Bad session id' });
+      let onDisk = true;
+      let read;
+      try {
+        read = await sessions.read(id);
+      } catch (err) {
+        if (err.code !== 'ENOENT') return sendJson(res, 500, { error: `Couldn't read session ${id}: ${err.message}` });
+        onDisk = false;
+        read = { exchanges: [], skipped: 0 };
+      }
+      const pending = pendingForSession(store.pending(), id);
+      if (!onDisk && pending.length === 0) return sendJson(res, 404, { error: `No session with id ${id}` });
+      const exchanges = numberExchanges(sortExchanges([...read.exchanges, ...pending]));
+      return sendJson(res, 200, { id, proxyPort, startedAt: exchanges[0]?.timestamp ?? null, exchanges, skipped: read.skipped });
+    }
+
     return send(res, 404, 'text/plain', 'Not found\n');
   });
+}
+
+// Adds in-progress exchanges to the on-disk session list, then sorts it.
+function mergePendingIntoList(listed, pending) {
+  const byId = new Map(listed.map((entry) => [entry.id, { ...entry }]));
+  for (const [id, group] of groupBySession(pending)) {
+    const entry = byId.get(id);
+    const times = group.map((ex) => ex.timestamp).sort();
+    const prompt = group.map(firstPromptOf).find((p) => p) ?? null;
+    if (!entry) {
+      byId.set(id, { id, exchangeCount: group.length, firstSeen: times[0], lastSeen: times.at(-1), firstPrompt: prompt });
+      continue;
+    }
+    entry.exchangeCount += group.length;
+    if (times[0] < entry.firstSeen) entry.firstSeen = times[0];
+    if (times.at(-1) > entry.lastSeen) entry.lastSeen = times.at(-1);
+    entry.firstPrompt ??= prompt;
+  }
+  return [...byId.values()].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || a.id.localeCompare(b.id));
+}
+
+// Groups exchanges by session directory name, keeping their order.
+function groupBySession(exchanges) {
+  const groups = new Map();
+  for (const ex of exchanges) {
+    const id = sessionDirName(sessionIdOfExchange(ex));
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(ex);
+  }
+  return groups;
+}
+
+// The in-progress exchanges of one session, keyed by their store id.
+function pendingForSession(pending, sessionId) {
+  return (groupBySession(pending).get(sessionId) ?? []).map((ex) => ({ ...ex, key: `pending-${ex.id}` }));
+}
+
+// Orders exchanges by start time, then by key.
+function sortExchanges(exchanges) {
+  return exchanges.sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.key.localeCompare(b.key));
+}
+
+// Sets each exchange's id to its 1-based position.
+function numberExchanges(exchanges) {
+  return exchanges.map((ex, i) => ({ ...ex, id: i + 1 }));
 }
 
 // Accepts a missing Origin, which non-browser clients such as curl send.

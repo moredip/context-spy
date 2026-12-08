@@ -174,6 +174,57 @@ test('records each exchange to the sessions directory', () =>
     }
   }));
 
+test('a recorded exchange is still there after a restart', () =>
+  withTmp(async (dir) => {
+    const upstream = fakeUpstream();
+    const upstreamPort = await listen(upstream);
+    const env = { ...tmpEnv(dir), XRAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`, XRAY_PROXY_PORT: '0', XRAY_UI_PORT: '0' };
+    const children = [];
+    try {
+      const first = startServer(env);
+      children.push(first.child);
+      await first.ready;
+      const body = JSON.stringify(SENT);
+      await request(first.proxyPort, {
+        method: 'POST',
+        path: '/v1/messages',
+        headers: { 'content-type': 'application/json' },
+        body,
+      });
+      const sessionDir = path.join(dir, 'sessions', SESSION);
+      await waitForAsync(async () => {
+        try {
+          return (await readdir(sessionDir)).some((n) => n.endsWith('.json'));
+        } catch (err) {
+          if (err.code === 'ENOENT') return false;
+          throw err;
+        }
+      });
+      const exited = new Promise((resolve) => first.child.once('exit', resolve));
+      first.child.kill();
+      await exited;
+
+      const second = startServer(env);
+      children.push(second.child);
+      await second.ready;
+      const uiPort = Number(/UI: +http:\/\/localhost:(\d+)/.exec(second.stdout)[1]);
+
+      const list = JSON.parse((await request(uiPort, { path: '/api/sessions' })).body);
+      assert.equal(list.dir, env.XRAY_SESSIONS_DIR);
+      assert.equal(list.sessions.length, 1);
+      assert.equal(list.sessions[0].id, SESSION);
+      assert.equal(list.sessions[0].exchangeCount, 1);
+
+      const session = JSON.parse((await request(uiPort, { path: `/api/sessions/${SESSION}` })).body);
+      assert.equal(session.exchanges.length, 1);
+      assert.equal(session.exchanges[0].id, 1);
+      assert.equal(session.exchanges[0].requestBody, body);
+    } finally {
+      for (const child of children) child.kill();
+      await close(upstream);
+    }
+  }));
+
 test('a failure to record is logged, and proxying still works', () =>
   withTmp(async (dir) => {
     const upstream = fakeUpstream();

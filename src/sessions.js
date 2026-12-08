@@ -77,7 +77,10 @@ export function firstPromptOf(exchange) {
   return text.length > PROMPT_MAX ? `${text.slice(0, PROMPT_MAX)}…` : text;
 }
 
-const isExchangeFile = (name) => name.endsWith('.json') && !name.startsWith('.');
+// Exchange files start with their time, so other files a person leaves in a
+// session directory, such as notes.json, are ignored. So are temporary files,
+// which start with a dot.
+const isExchangeFile = (name) => name.endsWith('.json') && FILE_TIME_RE.test(name);
 
 // Reads one exchange file. Returns null if it can't be read or isn't a valid
 // exchange file of a version we understand.
