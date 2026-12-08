@@ -5,7 +5,7 @@
 // This module has no DOM code, so it runs both in the browser and in the
 // Node tests.
 
-import { breakpointIds, contextBreakdown, segmentEnds, usageOf } from './tokens.js';
+import { contextBreakdown } from './tokens.js';
 
 // ---------------------------------------------------------------------------
 // Responses
@@ -277,8 +277,7 @@ function extendHash([a, b], id) {
 //   messages, or -1.
 // Side calls that resend a conversation, such as prompt suggestions, have
 // `forkOf`: the conversation request whose messages they start with.
-// Main and side items also have `tokens`, from contextBreakdown(), with
-// `tokens.cacheEnd` from cacheEndOf().
+// Main and side items also have `tokens`, from contextBreakdown().
 export function analyze(capture) {
   const intern = new Map();
   const keyId = (key) => {
@@ -388,64 +387,7 @@ export function analyze(capture) {
   for (const item of items) {
     if (item.cls.kind !== 'other') item.tokens = contextBreakdown(item);
   }
-
-  // Find where each request's cache read ends. Earlier requests are indexed
-  // by where their cache write ended: read + write tokens, which is the end
-  // of their last breakpoint.
-  const byWriteEnd = new Map();
-  for (const item of items) {
-    if (!item.tokens) continue;
-    item.tokens.cacheEnd = cacheEndOf(item, byWriteEnd);
-    const usage = usageOf(item);
-    const last = breakpointIds(item.request).at(-1);
-    const writeEnd = usage ? usage.cacheRead + usage.cacheWrite : 0;
-    if (last && writeEnd > 0) byWriteEnd.set(writeEnd, { item, last });
-  }
   return items;
-}
-
-// Where an item's cache read ends: `{ after, at, exact }`, or null when it
-// read nothing from the cache. `after` is the id of the last segment the read
-// covers, and `at` is how many (estimated) tokens come before that segment's
-// end, for drawing.
-//
-// A read can only end at a breakpoint that an earlier request wrote, and it
-// then covers exactly what that request read and wrote. So if an earlier
-// request's read + write equals this read, and this request matches it up to
-// that request's last breakpoint, the read ends there: `exact` is true. This
-// is how a request that reads a side call's cache write is placed correctly.
-// Otherwise, for example when the cache was written by a request that wasn't
-// captured, the read most likely ended at one of this request's own
-// breakpoints (the ones in the system prompt are the same in every request),
-// so it picks the one nearest to the read's size.
-function cacheEndOf(item, byWriteEnd) {
-  const t = item.tokens;
-  if (t.cacheBoundary == null || !t.segments.length) return null;
-  const ends = segmentEnds(t.segments);
-
-  const earlier = byWriteEnd.get(t.cacheBoundary);
-  if (earlier && ends.has(earlier.last) && matchesUpTo(item, earlier.item, earlier.last)) {
-    return { after: earlier.last, at: ends.get(earlier.last), exact: true };
-  }
-
-  const own = breakpointIds(item.request).filter((id) => ends.has(id));
-  const candidates = own.length ? own : [...ends.keys()];
-  const distance = (id) => Math.abs(ends.get(id) - t.cacheBoundary);
-  const after = candidates.reduce((best, id) => (distance(id) < distance(best) ? id : best));
-  return { after, at: ends.get(after), exact: false };
-}
-
-// Whether two items send the same context up to and including segment `id`.
-function matchesUpTo(a, b, id) {
-  if (!a.msgIds || !b.msgIds || a.toolsKey !== b.toolsKey) return false;
-  if (id.startsWith('seg-tool-')) return true;
-  if (a.systemKey !== b.systemKey) return false;
-  const m = /^seg-msg-(\d+)$/.exec(id);
-  if (!m) return true;
-  const upTo = Number(m[1]);
-  if (a.msgIds.length <= upTo || b.msgIds.length <= upTo) return false;
-  for (let i = 0; i <= upTo; i++) if (a.msgIds[i] !== b.msgIds[i]) return false;
-  return true;
 }
 
 // A, B, …, Z, then 27, 28, …

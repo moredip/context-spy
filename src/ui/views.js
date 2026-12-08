@@ -234,16 +234,6 @@ function originOf(msg, index, item) {
 // item has no breakdown.
 const segmentMap = (item) => new Map((item.tokens?.segments ?? []).map((s) => [s.id, s]));
 
-// The line where the cache read ends, placed after segment `id` if the read
-// ends there. See cacheEndOf() in analysis.js.
-function cacheLine(item, id) {
-  const t = item.tokens;
-  if (!t?.cacheEnd || t.cacheEnd.after !== id) return '';
-  const where = t.cacheEnd.exact ? '' : ' Its position is estimated.';
-  const title = `Everything above this line was read from the prompt cache: ${t.cacheBoundary.toLocaleString('en-US')} tokens.${where}`;
-  return `<div class="cache-line" title="${esc(title)}"><span>Cached above · ${formatTokens(t.cacheBoundary)} tokens read from the prompt cache${t.cacheEnd.exact ? '' : ' (position estimated)'}</span></div>`;
-}
-
 // Per-part numbers are estimates, even when scaled to the exact total.
 const tokenLabel = (seg, suffix = '') =>
   seg ? `<span class="tok-est">≈${formatTokens(seg.tokens)}${suffix}</span>` : '';
@@ -261,7 +251,7 @@ function renderMessage(msg, index, item, { markNew, segs }) {
       ${markNew && isNew ? '<span class="badge-new">NEW</span>' : ''}
     </div>
     ${renderBlocks(msg.content, item)}
-  </div>${cacheLine(item, id)}`;
+  </div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -449,14 +439,10 @@ export function renderMinimap(item) {
     before += seg.tokens;
   }
 
-  // The line sits at the end of the segment the read ends after, so that it
-  // lines up with the one on the page. Without that, at the read's size.
   let cache = '';
   if (t.cacheBoundary != null && t.cacheBoundary > 0) {
-    const at = t.cacheEnd ? t.cacheEnd.at : t.cacheBoundary;
-    const where = t.cacheEnd && !t.cacheEnd.exact ? ' (position estimated)' : '';
-    const title = `Cached above: ${formatTokens(t.cacheBoundary)} tokens were read from the prompt cache${where}`;
-    cache = `<div class="mm-cache" style="top: ${pct((at / t.total) * 100)}" title="${esc(title)}"><span>cached above</span></div>`;
+    const title = `Cached above: ${formatTokens(t.cacheBoundary)} tokens were read from the prompt cache`;
+    cache = `<div class="mm-cache" style="top: ${pct((t.cacheBoundary / t.total) * 100)}" title="${esc(title)}"><span>cached above</span></div>`;
   }
 
   // A scale down the left of the bar, at round intervals.
@@ -632,7 +618,7 @@ function viewRequest(item, state) {
     ? sys
         .map(
           (b, i) => `<div class="sysblock${!state.systemExpanded && isLong(b) ? ' collapsed' : ''}" data-seg="seg-system-${i}">
-            <div class="label">system[${i}] ${tokenLabel(segs.get(`seg-system-${i}`), ' tokens')}</div><pre>${esc(b.text ?? JSON.stringify(b))}</pre></div>${cacheLine(item, `seg-system-${i}`)}`,
+            <div class="label">system[${i}] ${tokenLabel(segs.get(`seg-system-${i}`), ' tokens')}</div><pre>${esc(b.text ?? JSON.stringify(b))}</pre></div>`,
         )
         .join('') +
       (anyLong
@@ -655,7 +641,7 @@ function viewRequest(item, state) {
           const desc = t.description ?? '';
           return `<details data-seg="seg-tool-${i}"><summary><span class="tname">${esc(t.name ?? t.type ?? '?')}</span>${tokenLabel(segs.get(`seg-tool-${i}`))}<span class="tdesc">${esc(desc.split('\n')[0])}</span></summary>
             <div class="tbody"><p class="full">${esc(desc)}</p>
-            ${rows ? `<table class="schema"><tr><th>Parameter</th><th>Type</th><th>Description</th></tr>${rows}</table>` : ''}</div></details>${cacheLine(item, `seg-tool-${i}`)}`;
+            ${rows ? `<table class="schema"><tr><th>Parameter</th><th>Type</th><th>Description</th></tr>${rows}</table>` : ''}</div></details>`;
         })
         .join('')}</div>`
     : '<p class="muted">No tools. Requests without tools are usually side calls.</p>';

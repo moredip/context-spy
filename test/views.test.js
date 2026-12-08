@@ -210,26 +210,6 @@ test('renderMinimap marks each new message and the cache boundary', async () => 
   assert.match(html, /cached above/);
 });
 
-test('the Request tab marks where the cache read ends', async () => {
-  const items = analyze(await loadSampleCapture());
-  const byId = Object.fromEntries(items.map((it) => [it.ex.id, it]));
-  const lines = (id) => [...renderDetail(byId[id], { ...baseState, tab: 'request' }).matchAll(/class="cache-line"/g)].length;
-  assert.equal(lines(3), 0);
-
-  // After the message the read ends with, and the minimap line at that message's end.
-  const html = renderDetail(byId[7], { ...baseState, tab: 'request' });
-  assert.equal(lines(7), 1);
-  assert.match(html, /data-seg="seg-msg-4"[\s\S]*?<\/div><div class="cache-line"[^>]*><span>Cached above · 57k tokens read from the prompt cache<\/span>/);
-  assert.doesNotMatch(html, /position estimated/);
-  const t = byId[7].tokens;
-  const top = Number(/class="mm-cache" style="top: ([\d.]+)%"/.exec(html)[1]);
-  assert.ok(Math.abs(top - (t.cacheEnd.at / t.total) * 100) < 0.01);
-
-  // An estimated position says so, here after a system block.
-  const first = renderDetail(byId[4], { ...baseState, tab: 'request' });
-  assert.match(first, /data-seg="seg-system-1"[\s\S]*?<\/pre><\/div><div class="cache-line"[^>]*><span>Cached above · 19k tokens read from the prompt cache \(position estimated\)/);
-});
-
 test('renderMinimap omits the cache line without a boundary, and returns nothing without segments', async () => {
   const items = analyze(await loadSampleCapture());
   const item = { ...items[6], tokens: { ...items[6].tokens, cacheBoundary: null } };

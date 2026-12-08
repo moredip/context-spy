@@ -105,7 +105,7 @@ function roundToTotal(values, target) {
 // - total: `exact` when known, else the sum of the raw estimates.
 // - cacheBoundary: how many tokens from the top the cache read covered, or
 //   null when nothing was read from the cache. It's on the same scale as the
-//   segments. analyze() adds `cacheEnd`, the segment the read ends after.
+//   segments.
 export function contextBreakdown(item) {
   const request = item?.request;
   if (!request || !Array.isArray(request.messages)) return null;
@@ -158,26 +158,6 @@ export function contextBreakdown(item) {
   }
   const cacheBoundary = usage && usage.cacheRead > 0 ? usage.cacheRead : null;
   return { segments, total, exact, scale, cacheBoundary };
-}
-
-// The ids of the segments that carry a cache_control breakpoint, in the
-// order the model reads them: tools, then system blocks, then messages.
-export function breakpointIds(request) {
-  if (!request) return [];
-  const marked = (block) => block != null && typeof block === 'object' && block.cache_control != null;
-  const ids = [];
-  (Array.isArray(request.tools) ? request.tools : []).forEach((tool, i) => marked(tool) && ids.push(`seg-tool-${i}`));
-  blocksOf(request.system).forEach((block, i) => marked(block) && ids.push(`seg-system-${i}`));
-  (Array.isArray(request.messages) ? request.messages : []).forEach(
-    (msg, i) => blocksOf(msg?.content).some(marked) && ids.push(`seg-msg-${i}`),
-  );
-  return ids;
-}
-
-// How many tokens come before the end of each segment, by segment id.
-export function segmentEnds(segments) {
-  let at = 0;
-  return new Map(segments.map((s) => [s.id, (at += s.tokens)]));
 }
 
 // The minimap's viewport box: the part of the bar that matches what's visible
