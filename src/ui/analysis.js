@@ -5,6 +5,8 @@
 // This module has no DOM code, so it runs both in the browser and in the
 // Node tests.
 
+import { contextBreakdown } from './tokens.js';
+
 // ---------------------------------------------------------------------------
 // Responses
 // ---------------------------------------------------------------------------
@@ -275,6 +277,7 @@ function extendHash([a, b], id) {
 //   messages, or -1.
 // Side calls that resend a conversation, such as prompt suggestions, have
 // `forkOf`: the conversation request whose messages they start with.
+// Main and side items also have `tokens`, from contextBreakdown().
 export function analyze(capture) {
   const intern = new Map();
   const keyId = (key) => {
@@ -380,6 +383,9 @@ export function analyze(capture) {
 
     for (const hash of hashes) anyByPrefix.set(hash, item);
     if (hashes.length) fullByPrefix.set(hashes[hashes.length - 1], item);
+  }
+  for (const item of items) {
+    if (item.cls.kind !== 'other') item.tokens = contextBreakdown(item);
   }
   return items;
 }

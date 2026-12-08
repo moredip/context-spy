@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/ui/analysis.js';
-import { estimateBlockTokens, estimateTokens, formatTokens, usageOf } from '../src/ui/tokens.js';
+import { contextBreakdown, estimateBlockTokens, estimateTokens, formatTokens, usageOf } from '../src/ui/tokens.js';
 import { loadSampleCapture } from './helpers.js';
 
 test('estimateTokens counts about 4 characters per token for strings', () => {
@@ -101,4 +101,95 @@ test('formatTokens abbreviates counts', () => {
     [12400000, '12.4M'],
   ];
   for (const [n, text] of cases) assert.equal(formatTokens(n), text, String(n));
+});
+
+// A request with known sizes: a tool of 30 JSON characters (10 tokens), a
+// 40-character system string (10 tokens), and messages of 20 and 8 tokens.
+const tool = { name: 'Read', d: 'x'.repeat(8) }; // 30 characters of JSON.
+const synthetic = (extra = {}) => ({
+  request: {
+    tools: [tool],
+    system: 'y'.repeat(40),
+    messages: [
+      { role: 'user', content: 'z'.repeat(80) },
+      { role: 'assistant', content: [{ type: 'text', text: 'w'.repeat(32) }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: 'v'.repeat(16) }] },
+    ],
+  },
+  newFrom: 1,
+  ...extra,
+});
+const withUsage = (item, usage) => ({ ...item, response: { message: { usage } } });
+
+test('contextBreakdown lists segments in model order with raw estimates', () => {
+  assert.equal(JSON.stringify(tool).length, 30);
+  const b = contextBreakdown(synthetic());
+  assert.deepEqual(
+    b.segments.map((s) => [s.id, s.kind, s.label, s.tokens, s.isNew]),
+    [
+      ['seg-tool-0', 'tool', 'Read', 10, false],
+      ['seg-system-0', 'system', 'system[0]', 10, false],
+      ['seg-msg-0', 'msg', '[0] your prompt', 20, false],
+      ['seg-msg-1', 'msg', '[1] assistant', 8, true],
+      ['seg-msg-2', 'msg', '[2] tool result', 4, true],
+    ],
+  );
+  assert.deepEqual(b.segments.slice(2).map((s) => [s.role, s.msgKind]), [['user', 'u'], ['assistant', 'a'], ['user', 't']]);
+  assert.equal(b.total, 52);
+  assert.equal(b.exact, null);
+  assert.equal(b.scale, null);
+  assert.equal(b.cacheBoundary, null);
+});
+
+test('contextBreakdown handles system as an array of blocks', () => {
+  const item = synthetic();
+  item.request.system = [{ type: 'text', text: 'a'.repeat(40) }, { type: 'text', text: 'b'.repeat(8) }];
+  const b = contextBreakdown(item);
+  const system = b.segments.filter((s) => s.kind === 'system');
+  assert.deepEqual(system.map((s) => [s.id, s.tokens]), [['seg-system-0', 10], ['seg-system-1', 2]]);
+
+  delete item.request.system;
+  delete item.request.tools;
+  assert.deepEqual(contextBreakdown(item).segments.map((s) => s.kind), ['msg', 'msg', 'msg']);
+});
+
+test('contextBreakdown scales estimates to the exact input total', () => {
+  // Estimates add up to 52; the exact total is 104, so the scale is 2.
+  const b = contextBreakdown(
+    withUsage(synthetic(), { input_tokens: 4, cache_creation_input_tokens: 40, cache_read_input_tokens: 60 }),
+  );
+  assert.equal(b.exact, 104);
+  assert.equal(b.total, 104);
+  assert.equal(b.scale, 2);
+  assert.deepEqual(b.segments.map((s) => s.tokens), [20, 20, 40, 16, 8]);
+  assert.equal(b.cacheBoundary, 60);
+});
+
+test('contextBreakdown rounds scaled segments so they add up to the exact total', () => {
+  const b = contextBreakdown(withUsage(synthetic(), { input_tokens: 100 }));
+  assert.equal(b.total, 100);
+  assert.equal(b.segments.reduce((sum, s) => sum + s.tokens, 0), 100);
+  assert.ok(b.segments.every((s) => Number.isInteger(s.tokens)));
+  assert.equal(b.cacheBoundary, null);
+});
+
+test('contextBreakdown returns null without a readable request', () => {
+  assert.equal(contextBreakdown({ request: null }), null);
+  assert.equal(contextBreakdown({ request: { model: 'x' } }), null);
+});
+
+test('analyze attaches a breakdown that adds up to the exact usage', async () => {
+  const items = analyze(await loadSampleCapture());
+  const byId = Object.fromEntries(items.map((it) => [it.ex.id, it]));
+  for (const it of items) {
+    if (it.cls.kind === 'other') assert.equal(it.tokens, undefined);
+    else assert.ok(it.tokens, `item ${it.ex.id}`);
+  }
+  const b = byId[4].tokens;
+  assert.equal(b.exact, 56417);
+  assert.equal(b.total, 56417);
+  assert.equal(b.segments.reduce((sum, s) => sum + s.tokens, 0), 56417);
+  assert.equal(b.cacheBoundary, 18546);
+  assert.equal(b.segments.filter((s) => s.kind === 'msg').length, byId[4].request.messages.length);
+  assert.equal(byId[2].tokens.exact, null); // The quota check errored.
 });

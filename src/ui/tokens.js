@@ -4,6 +4,8 @@
 // This module has no DOM code, so it runs both in the browser and in the
 // Node tests.
 
+import { blocksOf, msgKind } from './analysis.js';
+
 const CHARS_PER_TOKEN_PROSE = 4;
 const CHARS_PER_TOKEN_JSON = 3;
 const TOKENS_PER_IMAGE = 1500;
@@ -68,4 +70,92 @@ export function formatTokens(n) {
   if (n < 10_000) return short(Math.round(n / 100) / 10, 'k');
   if (n < 999_500) return `${Math.round(n / 1000)}k`;
   return short(Math.round(n / 100_000) / 10, 'M');
+}
+
+const MSG_KIND_LABEL = { u: 'your prompt', a: 'assistant', t: 'tool result', s: 'system message' };
+
+// Rounds `values` to whole numbers that add up to exactly `target`, by giving
+// the leftover units to the values with the largest fractional parts.
+function roundToTotal(values, target) {
+  const floors = values.map(Math.floor);
+  let left = target - floors.reduce((a, b) => a + b, 0);
+  const order = values.map((v, i) => [v - floors[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (const [, i] of order) {
+    if (left <= 0) break;
+    floors[i]++;
+    left--;
+  }
+  return floors;
+}
+
+// Breaks a request's context into segments in model order: tool definitions,
+// then system blocks, then messages. Returns null when the item has no
+// readable Messages API request.
+//
+// Returns { segments, total, exact, scale, cacheBoundary }:
+// - segments: [{ id, kind, label, tokens, isNew }]. `kind` is 'tool',
+//   'system' or 'msg'. Message segments also have `role` and `msgKind`
+//   (u, a, t or s: the same codes the message strip uses). Tool and system
+//   segments are never `isNew`: analyze() doesn't track whether they changed.
+// - exact: the exact input total from the response's usage, or null.
+// - scale: exact / estimated total when exact is known, else null. When it
+//   is known, the segment tokens are the estimates multiplied by it, as whole
+//   numbers that add up to exactly `exact`. The UI decides whether a scale
+//   far from 1 (outside 0.5 to 2) deserves a note.
+// - total: `exact` when known, else the sum of the raw estimates.
+// - cacheBoundary: how many tokens from the top the cache read covered, or
+//   null when nothing was read from the cache. It's on the same scale as the
+//   segments.
+export function contextBreakdown(item) {
+  const request = item?.request;
+  if (!request || !Array.isArray(request.messages)) return null;
+  const newFrom = item.newFrom ?? 0;
+
+  const segments = [];
+  (Array.isArray(request.tools) ? request.tools : []).forEach((tool, i) => {
+    segments.push({
+      id: `seg-tool-${i}`,
+      kind: 'tool',
+      label: tool?.name ?? `tool ${i + 1}`,
+      tokens: estimateTokens(tool),
+      isNew: false,
+    });
+  });
+  blocksOf(request.system).forEach((block, i) => {
+    segments.push({
+      id: `seg-system-${i}`,
+      kind: 'system',
+      label: `system[${i}]`,
+      tokens: estimateBlockTokens(block),
+      isNew: false,
+    });
+  });
+  request.messages.forEach((msg, i) => {
+    const k = msgKind(msg);
+    segments.push({
+      id: `seg-msg-${i}`,
+      kind: 'msg',
+      label: `[${i}] ${MSG_KIND_LABEL[k]}`,
+      role: msg.role,
+      msgKind: k,
+      tokens: blocksOf(msg.content).reduce((sum, b) => sum + estimateBlockTokens(b), 0),
+      isNew: i >= newFrom,
+    });
+  });
+
+  const estimate = segments.reduce((sum, s) => sum + s.tokens, 0);
+  const usage = usageOf(item);
+  const exact = usage ? usage.input : null;
+  let scale = null;
+  let total = estimate;
+  if (exact !== null) {
+    total = exact;
+    if (estimate > 0) {
+      scale = exact / estimate;
+      const scaled = roundToTotal(segments.map((s) => s.tokens * scale), exact);
+      segments.forEach((s, i) => (s.tokens = scaled[i]));
+    }
+  }
+  const cacheBoundary = usage && usage.cacheRead > 0 ? usage.cacheRead : null;
+  return { segments, total, exact, scale, cacheBoundary };
 }
