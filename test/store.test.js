@@ -10,6 +10,7 @@ test('add creates a pending exchange with increasing ids', () => {
   assert.equal(second.id, 2);
   assert.equal(first.state, 'pending');
   assert.equal(first.status, null);
+  assert.equal(first.requestId, null);
   assert.match(first.timestamp, /^\d{4}-\d\d-\d\dT.*Z$/);
 });
 

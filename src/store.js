@@ -27,6 +27,7 @@ export function createStore({ maxExchanges = MAX_EXCHANGES } = {}) {
         responseBody: null,
         state: 'pending',
         error: null,
+        requestId: null,
       };
       exchanges.push(exchange);
       if (exchanges.length > maxExchanges) {

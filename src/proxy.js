@@ -79,7 +79,10 @@ export function createProxyServer({ store, upstream }) {
 
     upstreamReq.on('response', (upstreamRes) => {
       responseEncoding = upstreamRes.headers['content-encoding'];
-      store.update(id, { status: upstreamRes.statusCode });
+      store.update(id, {
+        status: upstreamRes.statusCode,
+        requestId: upstreamRes.headers['request-id'] ?? null,
+      });
 
       res.writeHead(
         upstreamRes.statusCode,

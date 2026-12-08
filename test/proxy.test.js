@@ -58,6 +58,27 @@ test('passes JSON through unchanged and captures it', async () => {
   assert.equal(typeof ex.durationMs, 'number');
 });
 
+test('records the upstream request-id header and still forwards it', async () => {
+  upstreamHandler = (req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json', 'request-id': 'req_011Abc' });
+    res.end('{}');
+  };
+
+  const res = await request(proxyPort, { method: 'POST', path: '/v1/messages', body: '{}' });
+  assert.equal(res.headers['request-id'], 'req_011Abc');
+  assert.equal((await finished()).requestId, 'req_011Abc');
+});
+
+test('leaves requestId null when upstream sends no request-id header', async () => {
+  upstreamHandler = (req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{}');
+  };
+
+  await request(proxyPort, { method: 'POST', path: '/v1/messages', body: '{}' });
+  assert.equal((await finished()).requestId, null);
+});
+
 test('streams SSE without buffering', async () => {
   const events = [
     'event: message_start\ndata: {"n":1}\n\n',
