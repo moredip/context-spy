@@ -101,3 +101,29 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
 - **Should v0.1 show the full system prompt?** It shows a preview of each
   long system block, with one click to show the full text. The What's new
   tab lists the system prompt as resent unchanged, with a link to it.
+
+## Ideas
+
+Ideas that aren't scheduled for a version yet.
+
+### Save captures automatically
+
+Today, captures stay in memory until you click **Save capture**, and you open
+them again with **Load capture…**. Instead, session-xray could write each
+exchange to a known location, such as `~/.session-xray/`, as it's captured.
+A session would then survive a restart without you managing files.
+
+Keep the storage simple: a SQLite database, or one flat file per exchange.
+
+### Link the message strip to the blocks
+
+The message strip at the top of the detail pane shows every block in the
+current exchange. Make each square a link that scrolls to its block, the way
+the context minimap does.
+
+### Organize the UI around conversations
+
+The request list is flat, so exchanges from different conversations are
+mixed together. Instead, show a hierarchy: a list of conversations, and the
+exchanges within each one. This builds on grouping requests into sessions,
+which is in the deferred list for v0.1.
