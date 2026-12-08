@@ -2,6 +2,7 @@
 // can render every view in Node. All captured text is escaped with `esc`.
 
 import { blocksOf, msgKind, stripReminders, systemBlocks } from './analysis.js';
+import { formatTokens, usageOf } from './tokens.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -275,6 +276,24 @@ function responseNote(item) {
   return notes.join('');
 }
 
+// The input total for a list row. Exact when the response reported usage. With
+// no usage (errors, pending requests) the row shows nothing, rather than an
+// estimate, to keep rows clean.
+function rowTokens(item) {
+  const usage = usageOf(item);
+  if (!usage) return '';
+  return `<span class="tok" title="${usage.input.toLocaleString('en-US')} input tokens">${formatTokens(usage.input)}</span>`;
+}
+
+// "79 output tokens · 52 thinking", or '' when the response has no usage.
+function outputUsage(item) {
+  const usage = usageOf(item);
+  if (!usage) return '';
+  const parts = [`${usage.output.toLocaleString('en-US')} output tokens`];
+  if (usage.thinking > 0) parts.push(`${usage.thinking.toLocaleString('en-US')} thinking`);
+  return `<div class="usage muted">${parts.join(' · ')}</div>`;
+}
+
 export function renderResponseMessage(item) {
   const m = item.response.message;
   const note = responseNote(item);
@@ -282,7 +301,7 @@ export function renderResponseMessage(item) {
   return `${note}<div class="msg assistant">
     <div class="msg-head"><span class="role">assistant</span><span class="origin">${item.response.streamed ? 'Reassembled from the streamed response' : 'The response, as returned'}</span></div>
     ${renderBlocks(m.content, item) || '<span class="muted">No content.</span>'}
-  </div>${stopReason(m)}`;
+  </div>${stopReason(m)}${outputUsage(item)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -342,11 +361,11 @@ export function renderList(items, state) {
       if (it.cls.kind !== 'main') {
         const chip = it.cls.kind === 'side' ? '<span class="side-chip">Side call</span>' : `<span class="side-chip">${esc(it.ex.method)}</span>`;
         return `<button class="row side${sel}" data-id="${it.ex.id}">
-          <div class="row-top"><span class="num">#${it.ex.id}</span>${chip}<span class="label">${esc(it.cls.label)}</span>${stateChip(it.ex)}${time}</div>
+          <div class="row-top"><span class="num">#${it.ex.id}</span>${chip}<span class="label">${esc(it.cls.label)}</span>${stateChip(it.ex)}${rowTokens(it)}${time}</div>
         </button>`;
       }
       return `<button class="row main${sel}" data-id="${it.ex.id}">
-        <div class="row-top"><span class="num">#${it.ex.id}</span><span class="conv-chip">${convLabel(it)}</span>${stateChip(it.ex)}${time}</div>
+        <div class="row-top"><span class="num">#${it.ex.id}</span><span class="conv-chip">${convLabel(it)}</span>${stateChip(it.ex)}${rowTokens(it)}${time}</div>
         <div class="row-summary">${summary(it)}</div>
         ${strip(it)}
       </button>`;
@@ -397,6 +416,10 @@ export function renderDetail(item, state) {
     explain = `<div class="section callout">${esc(item.cls.explain)}</div>`;
   }
 
+  const usage = usageOf(item);
+  const usageText = usage
+    ? `${formatTokens(usage.input)} in · ${formatTokens(usage.output)} out${usage.cacheRead ? ` · ${formatTokens(usage.cacheRead)} from cache` : ''}`
+    : '';
   const meta = [
     `<span><code>${esc(ex.method)} ${esc(ex.path)}</code></span>`,
     ex.status != null ? `<span>${esc(ex.status)}</span>` : '',
@@ -404,6 +427,7 @@ export function renderDetail(item, state) {
     `<span>${clock(ex.timestamp, true)}</span>`,
     ex.durationMs != null ? `<span>${(ex.durationMs / 1000).toFixed(1)}s</span>` : '',
     request?.model ? `<span><code>${esc(request.model)}</code></span>` : '',
+    usage ? `<span title="${usage.input.toLocaleString('en-US')} input tokens">${usageText}</span>` : '',
   ].join('');
 
   return `<div class="detail-inner">

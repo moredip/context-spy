@@ -74,3 +74,26 @@ test('the list hides side calls and shows an empty state', async () => {
   assert.match(all, /title="Hide 5 side calls and other requests"/);
   assert.match(renderList([], baseState), /Nothing captured yet/);
 });
+
+test('exact token usage shows in the list, the header, and the response', async () => {
+  const items = analyze(await loadSampleCapture());
+  const list = renderList(items, baseState);
+  assert.match(list, /<span class="tok" title="56,417 input tokens">56k<\/span>/);
+
+  const detail = renderDetail(items.find((i) => i.ex.id === 4), { ...baseState, tab: 'response' });
+  assert.match(detail, /56k in · 79 out · 19k from cache/);
+  assert.match(detail, /79 output tokens/);
+  assert.doesNotMatch(detail, /79 output tokens ·/);
+
+  const thinking = renderDetail(items.find((i) => i.ex.id === 5), { ...baseState, tab: 'response' });
+  assert.match(thinking, /171 output tokens · 52 thinking/);
+});
+
+test('requests without usage show no token totals', async () => {
+  const items = analyze(await loadSampleCapture());
+  const quota = items.find((i) => i.ex.id === 2);
+  const row = renderList([quota], baseState);
+  assert.doesNotMatch(row, /class="tok"/);
+  const html = renderDetail(quota, { ...baseState, tab: 'response' });
+  assert.doesNotMatch(html, / in · |output tokens/);
+});
