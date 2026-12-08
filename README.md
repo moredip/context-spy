@@ -130,8 +130,12 @@ name is `<start time>_<api id>.json`. To use another location, set
 
 `<session-id>` is Claude Code's own session ID. It's the same ID that names
 the transcripts in `~/.claude/projects/`. Exchanges that don't belong to a
-session, such as the connectivity check that Claude Code makes at startup, go
-in `_no-session/`.
+session, such as requests that don't come from Claude Code, go in
+`_no-session/`.
+
+session-xray doesn't record or show the connectivity check that Claude Code
+makes each time it starts, a request to `/api/hello`. It still forwards the
+check, so Claude Code isn't affected.
 
 If you resume a session with `claude --continue`, the new exchanges go in the
 same directory, so the session appears as one session in the UI, even when it

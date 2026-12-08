@@ -15,7 +15,8 @@ is there.
 ## Goal
 
 - Every exchange that passes through the proxy is written to
-  `~/.session-xray/sessions/<session-id>/` when it finishes.
+  `~/.session-xray/sessions/<session-id>/` when it finishes, except
+  connectivity checks. See [Connectivity checks](#connectivity-checks).
 - The UI shows a list of sessions, newest activity first, and the exchanges
   of the session you pick. By default, it shows the session with the most
   recent activity.
@@ -49,7 +50,7 @@ directory for subagents and tool results.
       2026-12-08T18-56-21.104Z_msg_011ChoPis3yuaRPdQPentZ3s.json
       2026-12-08T18-56-24.870Z_msg_011ChoPisAg8oT1JY8CAJ9Cv.json
     _no-session/
-      2026-12-08T18-56-20.002Z_req_011ChoPiBZgy3oedS4AswHW9.json
+      2026-12-08T18-56-20.002Z_req_011ChoPiBZgy3oedS4AswHW9.json   # not from Claude Code
   captures/        # Files from the old Save capture button. Left alone.
 ```
 
@@ -65,9 +66,17 @@ because they hold your prompts and code.
   can put anything there, including `../`. Use it as a directory name only
   if it's a UUID: `/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/`.
 - Exchanges with no session ID, or one that isn't a UUID, go to
-  `_no-session/`. Examples are `HEAD /api/hello` and requests that aren't
-  from Claude Code. `_no-session` can't match the UUID pattern, so it can't
-  clash with a real session. The UI lists it as "No session".
+  `_no-session/`, for example requests that aren't from Claude Code.
+  `_no-session` can't match the UUID pattern, so it can't clash with a real
+  session. The UI lists it as "No session".
+
+### Connectivity checks
+
+Claude Code sends `HEAD /api/hello` each time it starts, to check that it can
+reach the API. A check has no body and no session, and it tells you nothing
+about a session, so session-xray doesn't record it or show it while it's in
+progress. `isRecorded()` in `sessions.js` decides this, for any method and
+query string. The proxy still forwards the check.
 
 ### Exchange files
 
@@ -84,7 +93,7 @@ One file per exchange, named `<start time>_<api id>.json`:
   2. The request ID, `req_…`, from the `request-id` response header. API
      responses carry one, including errors: the `429` quota check in the
      sample capture has it in its body too. `HEAD /api/hello` doesn't get
-     one, so connectivity checks use a local ID. The proxy didn't keep
+     one, but it isn't recorded. The proxy didn't keep
      headers before, so it starts keeping this one. It isn't a secret.
   3. A local ID, `local-<8 random hex digits>`, for exchanges that never got
      a response, such as when the upstream couldn't be reached.

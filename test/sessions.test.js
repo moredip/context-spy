@@ -8,6 +8,7 @@ import {
   apiIdOf,
   createFailureReporter,
   createSessionsDir,
+  isRecorded,
   fileNameFor,
   firstPromptOf,
   isSessionDirName,
@@ -333,4 +334,9 @@ test('the failure reporter logs the first failure, then only at powers of ten', 
     "session-xray: 100 exchanges couldn't be recorded so far.",
     "session-xray: 1000 exchanges couldn't be recorded so far.",
   ]);
+});
+
+test('connectivity checks are not recorded', () => {
+  for (const path of ['/api/hello', '/api/hello?x=1']) assert.equal(isRecorded({ method: 'HEAD', path }), false, path);
+  for (const path of ['/v1/messages', '/v1/messages?beta=true', '/api/hello/more', '/v1/api/hello']) assert.equal(isRecorded({ method: 'POST', path }), true, path);
 });

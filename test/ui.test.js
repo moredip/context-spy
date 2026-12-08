@@ -179,6 +179,15 @@ describe('session routes', () => {
     });
   });
 
+  test('an in-progress connectivity check is not shown', async () => {
+    const before = await getJson('/api/sessions/_no-session');
+    sStore.add({ method: 'HEAD', path: '/api/hello' });
+    const after = await getJson('/api/sessions/_no-session');
+    assert.equal(after.body.exchanges.length, before.body.exchanges.length);
+    const list = await getJson('/api/sessions');
+    assert.equal(list.body.sessions.find((s) => s.id === '_no-session').exchangeCount, 1);
+  });
+
   test('GET /api/sessions/:id returns disk and in-progress exchanges in order', async () => {
     const pendingBefore = sStore.pending().filter((ex) => ex.requestBody === bodyFor(SAMPLE_SESSION));
     assert.equal(pendingBefore.length, 1);

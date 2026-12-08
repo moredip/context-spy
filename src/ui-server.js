@@ -2,7 +2,7 @@
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { createSessionsDir, firstPromptOf, isSessionDirName, sessionDirName, sessionIdOfExchange } from './sessions.js';
+import { createSessionsDir, firstPromptOf, isRecorded, isSessionDirName, sessionDirName, sessionIdOfExchange } from './sessions.js';
 
 // The UI is plain files with no build step. Only these paths are served.
 const STATIC_FILES = {
@@ -46,7 +46,7 @@ export function createUiServer({ store, proxyPort = null, sessions = createSessi
 
     if (url.pathname === '/api/sessions' && req.method === 'GET') {
       try {
-        const listed = mergePendingIntoList(await sessions.list(), store.pending());
+        const listed = mergePendingIntoList(await sessions.list(), pendingOf(store));
         return sendJson(res, 200, { dir: sessions.dir, proxyPort, sessions: listed });
       } catch (err) {
         return sendJson(res, 500, { error: `Couldn't list sessions: ${err.message}` });
@@ -71,7 +71,7 @@ export function createUiServer({ store, proxyPort = null, sessions = createSessi
         onDisk = false;
         read = { exchanges: [], skipped: 0 };
       }
-      const pending = pendingForSession(store.pending(), id);
+      const pending = pendingForSession(pendingOf(store), id);
       if (!onDisk && pending.length === 0) return sendJson(res, 404, { error: `No session with id ${id}` });
       const exchanges = numberExchanges(sortExchanges([...read.exchanges, ...pending]));
       return sendJson(res, 200, { id, proxyPort, startedAt: exchanges[0]?.timestamp ?? null, exchanges, skipped: read.skipped });
@@ -98,6 +98,11 @@ function mergePendingIntoList(listed, pending) {
     entry.firstPrompt ??= prompt;
   }
   return [...byId.values()].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen) || a.id.localeCompare(b.id));
+}
+
+// The in-progress exchanges that will be recorded when they finish.
+function pendingOf(store) {
+  return store.pending().filter(isRecorded);
 }
 
 // Groups exchanges by session directory name, keeping their order.

@@ -3,7 +3,7 @@
 import { createStore } from './store.js';
 import { createProxyServer } from './proxy.js';
 import { createUiServer } from './ui-server.js';
-import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter } from './sessions.js';
+import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter, isRecorded } from './sessions.js';
 
 // Both servers listen on the loopback interface only. The proxy carries your
 // credentials in plain HTTP, and the UI shows your prompts and code.
@@ -18,7 +18,11 @@ const config = {
 
 const sessions = createSessionsDir(config.sessionsDir);
 const reportFailure = createFailureReporter();
-const store = createStore({ onFinish: (exchange) => sessions.write(exchange).catch(reportFailure) });
+const store = createStore({
+  onFinish: (exchange) => {
+    if (isRecorded(exchange)) sessions.write(exchange).catch(reportFailure);
+  },
+});
 const ports = {};
 const started = [];
 

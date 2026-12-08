@@ -28,6 +28,11 @@ export const isSessionDirName = (name) => typeof name === 'string' && (name === 
 export const sessionDirName = (sessionId) =>
   typeof sessionId === 'string' && UUID_RE.test(sessionId) ? sessionId : NO_SESSION;
 
+// Claude Code checks that it can reach the API, with a request to
+// /api/hello, every time it starts. A check tells you nothing about a
+// session, so it isn't recorded or shown.
+export const isRecorded = (exchange) => String(exchange?.path ?? '').split('?')[0] !== '/api/hello';
+
 export function sessionIdOfExchange(exchange) {
   try {
     return sessionIdOf(JSON.parse(exchange.requestBody));

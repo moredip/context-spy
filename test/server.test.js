@@ -143,6 +143,9 @@ test('records each exchange to the sessions directory', () =>
     });
     try {
       await server.ready;
+      // A connectivity check is proxied but not recorded.
+      const hello = await request(server.proxyPort, { method: 'HEAD', path: '/api/hello' });
+      assert.equal(hello.status, 200);
       const body = JSON.stringify(SENT);
       await request(server.proxyPort, {
         method: 'POST',
@@ -168,6 +171,7 @@ test('records each exchange to the sessions directory', () =>
       assert.equal(saved.exchange.status, 200);
       assert.equal(saved.exchange.requestId, 'req_test123');
       assert.equal(saved.exchange.requestBody, body);
+      assert.deepEqual(await readdir(path.join(dir, 'sessions')), [SESSION]);
     } finally {
       server.child.kill();
       await close(upstream);
