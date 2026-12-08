@@ -359,7 +359,7 @@ export function renderList(items, state) {
   return `
     <div class="list-head">
       <span>${plural(items.length, 'exchange')} · newest first</span>
-      <label><input type="checkbox" id="hide-side" ${state.hideSide ? 'checked' : ''}> Hide ${plural(noise, 'side call')}</label>
+      <label title="Hide ${plural(noise, 'side call or other request', 'side calls and other requests')}"><input type="checkbox" id="hide-side" ${state.hideSide ? 'checked' : ''}> Conversations only</label>
     </div>
     ${items.length ? rows : `<div class="empty">${state.source.kind === 'live' ? 'Nothing captured yet. Start Claude Code with <code>ANTHROPIC_BASE_URL</code> pointing at the proxy, then refresh.' : 'This capture is empty.'}</div>`}
     <div class="list-foot">${foot}</div>`;

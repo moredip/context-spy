@@ -70,6 +70,7 @@ test('the list hides side calls and shows an empty state', async () => {
   const hidden = renderList(items, { ...baseState, hideSide: true });
   assert.equal((all.match(/class="row /g) ?? []).length, 8);
   assert.equal((hidden.match(/class="row /g) ?? []).length, 3);
-  assert.match(all, /Hide 5 side calls/);
+  assert.match(all, /Conversations only/);
+  assert.match(all, /title="Hide 5 side calls and other requests"/);
   assert.match(renderList([], baseState), /Nothing captured yet/);
 });
