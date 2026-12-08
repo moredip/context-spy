@@ -7,10 +7,12 @@ proxy, to something you can see in a browser. Nothing is parsed or interpreted.
 
 ### Scope
 
-- `npm start` starts one local server that does two jobs:
+- `npm start` starts one local process that runs two servers, each on its
+  own port:
   - A pass-through proxy to `https://api.anthropic.com`. You point Claude Code
     at it with `ANTHROPIC_BASE_URL=http://localhost:<port> claude`.
-  - A web UI on the same server.
+  - A web UI, on a separate port so that UI routes never clash with API
+    paths.
 - The proxy forwards every request and response unchanged, including streamed
   (SSE) responses, so Claude Code behaves exactly as it would without the
   proxy.

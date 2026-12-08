@@ -1,0 +1,14 @@
+{
+  "name": "session-xray",
+  "version": "0.0.0",
+  "description": "See what Claude Code is really doing: a local proxy that captures Claude Code's API traffic and shows it in a web UI.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  }
+}

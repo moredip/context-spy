@@ -1,0 +1,74 @@
+// Entry point: starts the proxy and the UI server, which share one store.
+
+import { createStore } from './store.js';
+import { createProxyServer } from './proxy.js';
+import { createUiServer } from './ui-server.js';
+
+// Both servers listen on the loopback interface only. The proxy carries your
+// credentials in plain HTTP, and the UI shows your prompts and code.
+const HOST = '127.0.0.1';
+
+const config = {
+  proxyPort: readPort('XRAY_PROXY_PORT', 8787),
+  uiPort: readPort('XRAY_UI_PORT', 8788),
+  upstream: readUpstream('XRAY_UPSTREAM', 'https://api.anthropic.com'),
+};
+
+const store = createStore();
+const servers = [
+  { name: 'proxy', port: config.proxyPort, server: createProxyServer({ store, upstream: config.upstream }) },
+  { name: 'UI', port: config.uiPort, server: createUiServer({ store }) },
+];
+
+const ports = {};
+for (const { name, port, server } of servers) {
+  try {
+    ports[name] = await listen(server, port);
+  } catch (err) {
+    const reason = err.code === 'EADDRINUSE' ? 'the port is already in use' : err.message;
+    console.error(`session-xray: couldn't start the ${name} server on port ${port}: ${reason}.`);
+    for (const s of servers) s.server.close();
+    process.exit(1);
+  }
+}
+
+console.log(`session-xray
+Proxy:       http://localhost:${ports.proxy} -> ${config.upstream}
+UI:          http://localhost:${ports.UI}
+Run Claude:  ANTHROPIC_BASE_URL=http://localhost:${ports.proxy} claude`);
+
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, HOST, () => {
+      server.off('error', reject);
+      resolve(server.address().port);
+    });
+  });
+}
+
+function readPort(name, fallback) {
+  const value = process.env[name];
+  if (value === undefined || value === '') return fallback;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    console.error(`session-xray: ${name} must be a port number from 0 to 65535, not "${value}".`);
+    process.exit(1);
+  }
+  return port;
+}
+
+function readUpstream(name, fallback) {
+  const value = process.env[name] || fallback;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    url = null;
+  }
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+    console.error(`session-xray: ${name} must be an http or https URL, not "${value}".`);
+    process.exit(1);
+  }
+  return url.origin + url.pathname.replace(/\/$/, '');
+}

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>session-xray</title>
+<style>
+  /* v0 is deliberately unstyled beyond basic readability. */
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  .note { font-size: 12px; opacity: 0.7; }
+  table { border-collapse: collapse; width: 100%; max-width: 1000px; }
+  th, td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid #8884; white-space: nowrap; }
+  td.path { font-family: ui-monospace, Menlo, monospace; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #8882; }
+  tbody tr.selected { background: #8884; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 800px) { .panes { grid-template-columns: 1fr; } }
+  .panes > div { min-width: 0; }
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  pre { font: 12px/1.45 ui-monospace, Menlo, monospace; border: 1px solid #8886; padding: 8px; margin: 0;
+        max-height: 70vh; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  #error-line { margin: 0 0 8px; }
+</style>
+</head>
+<body>
+<h1>session-xray</h1>
+<p class="note" id="summary">Loading…</p>
+
+<table>
+  <thead><tr><th>#</th><th>Method</th><th>Path</th><th>Timestamp</th><th>Status</th><th>State</th><th>Duration</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<div id="detail" hidden>
+  <div class="panes">
+    <div><h2 id="req-title">Request body</h2><pre id="req"></pre></div>
+    <div><h2 id="res-title">Response body</h2><p id="error-line" hidden></p><pre id="res"></pre></div>
+  </div>
+</div>
+
+<script>
+  const rows = document.getElementById('rows');
+  const summary = document.getElementById('summary');
+
+  load();
+
+  async function load() {
+    let capture;
+    try {
+      const response = await fetch('/api/capture');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      capture = await response.json();
+    } catch (err) {
+      summary.textContent = `Couldn't load the capture: ${err.message}`;
+      return;
+    }
+
+    const exchanges = capture.exchanges.slice().reverse(); // Newest first.
+    summary.textContent =
+      `${exchanges.length} exchange${exchanges.length === 1 ? '' : 's'} captured since ` +
+      `${new Date(capture.startedAt).toLocaleString()}. Refresh the page to see new exchanges.`;
+
+    for (const ex of exchanges) {
+      const tr = document.createElement('tr');
+      const cells = [
+        ex.id,
+        ex.method,
+        ex.path,
+        ex.timestamp,
+        ex.status ?? '',
+        ex.state,
+        ex.durationMs == null ? '' : `${ex.durationMs} ms`,
+      ];
+      for (const [i, value] of cells.entries()) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        if (i === 2) td.className = 'path';
+        tr.appendChild(td);
+      }
+      tr.addEventListener('click', () => show(ex, tr));
+      rows.appendChild(tr);
+    }
+  }
+
+  function show(ex, tr) {
+    document.querySelectorAll('tr.selected').forEach((r) => r.classList.remove('selected'));
+    tr.classList.add('selected');
+    document.getElementById('detail').hidden = false;
+
+    // Pretty-printing the JSON is the only processing v0 does.
+    let req = ex.requestBody ?? '(Request body not received yet.)';
+    try { req = JSON.stringify(JSON.parse(req), null, 2); } catch {}
+
+    let res = ex.responseBody;
+    if (res == null) res = '(Response still in progress. Refresh the page to see it.)';
+    else if (res === '') res = '(Empty response body.)';
+
+    const errorLine = document.getElementById('error-line');
+    errorLine.hidden = !ex.error;
+    errorLine.textContent = ex.error ? `Error: ${ex.error}` : '';
+
+    document.getElementById('req-title').textContent = `Request body (#${ex.id})`;
+    document.getElementById('res-title').textContent = `Response body (#${ex.id}, ${ex.state})`;
+    document.getElementById('req').textContent = req;
+    document.getElementById('res').textContent = res;
+  }
+</script>
+</body>
+</html>

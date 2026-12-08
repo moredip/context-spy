@@ -31,6 +31,52 @@ and you can work with Claude Code more effectively.
 2. Point Claude Code at the proxy instead of the Anthropic API.
 3. Use Claude Code as usual, and watch the traffic in your browser.
 
+## Usage
+
+You need Node.js 20 or later. session-xray has no dependencies, so there's
+nothing to install.
+
+1. Start session-xray:
+
+   ```sh
+   npm start
+   ```
+
+   It starts two servers on `localhost`: the proxy on port 8787 and the web UI
+   on port 8788.
+
+2. In another terminal, start Claude Code with the proxy as its API address:
+
+   ```sh
+   ANTHROPIC_BASE_URL=http://localhost:8787 claude
+   ```
+
+3. Use Claude Code as usual. To see the captured traffic, open
+   [http://localhost:8788](http://localhost:8788) and refresh the page to see
+   new requests.
+
+Captures are kept in memory only, so they're lost when you stop session-xray.
+Auth headers are never stored or shown.
+
+### Configuration
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `XRAY_PROXY_PORT` | `8787` | Port for the proxy. |
+| `XRAY_UI_PORT` | `8788` | Port for the web UI. |
+| `XRAY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
+
+Both servers listen on `127.0.0.1` only. Claude Code sends your credentials
+to the proxy over plain HTTP, so the proxy must not be reachable from other
+machines. The proxy's own connection to the Anthropic API uses HTTPS as usual.
+
+### Run the tests
+
+```sh
+npm test
+```
+
 ## Status
 
-This project is in early development. Setup and usage instructions will follow.
+This project is in early development. v0, the steel thread described in
+[`ROADMAP.md`](ROADMAP.md), shows raw traffic without interpreting it.
