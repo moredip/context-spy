@@ -70,9 +70,17 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
   conversation that started them.
 - Detecting compaction and showing what the context looked like before and
   after.
-- Token counts: usage totals for each request, the size of each part of the
-  context, and a chart of context size over time.
+- ~~Token counts~~ **Done.** The list, the detail header, and the response
+  show exact usage totals. The **Request** and **What's new** tabs show
+  estimated token counts for each part, and a context minimap shows the
+  whole context to scale. For details, see the
+  [README](../README.md#token-counts).
 - Cost estimates.
+- A chart of context size over time. The UI shows each request's token counts
+  but not how they change across a conversation.
+- Exact per-part token counts, using the `count_tokens` API. The per-part
+  numbers are estimates scaled to the exact total in the response's `usage`.
+- Context size as a percentage of the context window.
 - Live updates in the UI.
 - Transparent mode: an optional `HTTPS_PROXY` mode with a restricted local
   certificate authority, so that Claude Code behaves exactly as it does

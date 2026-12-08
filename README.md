@@ -70,11 +70,48 @@ tabs show the decoded request, the response rebuilt from the stream, and the
 raw bodies.
 
 The **Request** tab lists the request in the order the model reads it: tools,
-then the system prompt, then messages. Each section heading, tool, system
-block, and message shows an estimated token count, such as "≈14.2k tokens". The
-API reports only a total for the whole request, so session-xray estimates each
-part from its text and scales the estimates to match that total. Treat the
-per-part numbers as approximate. When the scaling is large, the tab says so.
+then the system prompt, then messages. This is also the order of the prompt
+cache prefix.
+
+#### Token counts
+
+Some token numbers are exact, and some are estimates:
+
+- **Exact:** the totals. The `usage` object in the response reports them, and
+  session-xray shows them as they are. The request list shows each request's
+  total input, such as `57k`. The detail header breaks it down, for example
+  `57k in · 32 out · 57k from cache`. The response shows its output tokens
+  and thinking tokens.
+- **Estimated:** the size of each part. The API doesn't report a count per
+  part, so session-xray estimates each tool, system block, and message from
+  its text and marks the result with `≈`, such as "≈14.2k tokens". It
+  assumes about 4 characters per token for prose, about 3 for JSON, and 1,500
+  tokens per image. It then scales the estimates so they add up to the exact
+  total. When the scaling is large, the **Request** tab says so. Treat the
+  per-part numbers as approximate.
+
+session-xray doesn't call the token counting API, and it doesn't show the
+context as a percentage of the context window.
+
+On the **What's new** tab, a sentence at the top turns the totals into a
+lesson, for example "This request sends 57k tokens. Only ≈170 are new
+since #5." Each "Resent unchanged" line also shows how many tokens it resends.
+
+#### Context minimap
+
+On the **What's new** and **Request** tabs, a minimap runs down the right side
+of the detail pane. It appears for conversation requests and for side calls
+that resend a conversation. It shows the whole context to scale, with the
+same colors as the message strip. On the minimap:
+
+- Markers show the new messages.
+- A dashed "cached above" line shows how much of the context the prompt cache
+  served.
+- A box shows the part of the context that's on screen.
+
+To jump to a part of the context, click it on the minimap. If that part isn't
+on the current tab, the minimap switches to the **Request** tab, or shows
+earlier messages on **What's new**. The minimap is hidden on narrow screens.
 
 ### Save and load captures
 
