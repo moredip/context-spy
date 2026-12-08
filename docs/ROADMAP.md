@@ -2,6 +2,8 @@
 
 ## v0: Steel thread
 
+**Status:** Complete.
+
 A proof of concept: the smallest end-to-end path from Claude Code, through the
 proxy, to something you can see in a browser. Nothing is parsed or interpreted.
 
