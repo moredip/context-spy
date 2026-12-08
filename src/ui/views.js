@@ -471,7 +471,16 @@ function viewWhatsNew(item, state) {
       lesson += `<p class="changed-note">${plural(item.changedCount, 'message')} from ${link(prev.ex.id, `#${prev.ex.id}`)} ${item.changedCount === 1 ? 'was' : 'were'} changed or dropped, so ${item.changedCount === 1 ? 'it counts' : 'they count'} as new here.</p>`;
     }
   }
+  const tk = item.tokens;
+  const sumOf = (pred) => (tk?.segments ?? []).filter(pred).reduce((sum, s) => sum + s.tokens, 0);
+  if (tk) {
+    const total = `${tk.exact ? '' : '≈'}${formatTokens(tk.total)}`;
+    lesson += prev
+      ? `<p class="token-lesson">This request sends <b>${total} tokens</b>. Only <b>≈${formatTokens(sumOf((s) => s.isNew))}</b> are new since ${link(prev.ex.id, `#${prev.ex.id}`)}.</p>`
+      : `<p class="token-lesson">This request sends <b>${total} tokens</b>.</p>`;
+  }
   lesson += strip(item, { big: true }) + LEGEND;
+  const tokNote = (value) => (tk ? ` <span class="tok-est">≈${formatTokens(value)} tokens</span>` : '');
 
   let unchanged = '';
   if (prev) {
@@ -481,9 +490,9 @@ function viewWhatsNew(item, state) {
       `<li><span class="${same ? 'check' : 'changed'}">${same ? '✓' : '△'}</span><span>${text}</span>${action || ''}</li>`;
     const keptText = item.newFrom === 0 ? '' : item.newFrom === 1 ? 'Message 1 is' : `Messages 1–${item.newFrom} are`;
     unchanged = `<div class="section"><h3>Resent unchanged</h3><ul class="unchanged">
-      ${li(sysSame, `System prompt (${plural(sysCount, 'block')}) ${sysSame ? `is the same as in #${prev.ex.id}` : `changed since #${prev.ex.id}`}`, `<a data-tab-go="request">View</a>`)}
-      ${li(toolsSame, `${plural(toolCount, 'tool definition')} ${toolsSame ? `${toolCount === 1 ? 'is' : 'are'} the same as in #${prev.ex.id}` : `changed since #${prev.ex.id}`}`, `<a data-tab-go="request">View</a>`)}
-      ${keptText ? li(true, `${keptText} the same as in #${prev.ex.id}`, `<a id="toggle-old">${state.showOld ? 'Hide' : 'Show'}</a>`) : ''}
+      ${li(sysSame, `System prompt (${plural(sysCount, 'block')}) ${sysSame ? `is the same as in #${prev.ex.id}` : `changed since #${prev.ex.id}`}${tokNote(sumOf((s) => s.kind === 'system'))}`, `<a data-tab-go="request">View</a>`)}
+      ${li(toolsSame, `${plural(toolCount, 'tool definition')} ${toolsSame ? `${toolCount === 1 ? 'is' : 'are'} the same as in #${prev.ex.id}` : `changed since #${prev.ex.id}`}${tokNote(sumOf((s) => s.kind === 'tool'))}`, `<a data-tab-go="request">View</a>`)}
+      ${keptText ? li(true, `${keptText} the same as in #${prev.ex.id}${tokNote(sumOf((s) => s.kind === 'msg' && !s.isNew))}`, `<a id="toggle-old">${state.showOld ? 'Hide' : 'Show'}</a>`) : ''}
     </ul></div>`;
   }
 

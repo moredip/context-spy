@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/ui/analysis.js';
 import { esc, renderDetail, renderList, tabsFor } from '../src/ui/views.js';
+import { formatTokens } from '../src/ui/tokens.js';
 import { loadSampleCapture } from './helpers.js';
 
 const baseState = { selected: null, tab: 'new', hideSide: false, systemExpanded: false, showOld: false, source: { kind: 'live' } };
@@ -148,4 +149,34 @@ test('the Request tab has no token labels without a breakdown', async () => {
   const html = renderDetail(item, { ...baseState, tab: 'request' });
   item.tokens = original;
   assert.doesNotMatch(html, /tok-est/);
+});
+
+test('the What’s new tab gives the token lesson and per-line token counts', async () => {
+  const items = analyze(await loadSampleCapture());
+  const fmt = (n) => formatTokens(n);
+  const follow = items.find((i) => i.tokens && i.prev && i.cls.kind === 'main');
+  const tk = follow.tokens;
+  const html = renderDetail(follow, { ...baseState, tab: 'new' });
+  const newTokens = tk.segments.filter((s) => s.isNew).reduce((a, s) => a + s.tokens, 0);
+  const sum = (pred) => tk.segments.filter(pred).reduce((a, s) => a + s.tokens, 0);
+  assert.ok(html.includes(`This request sends <b>${tk.exact ? '' : '≈'}${fmt(tk.total)} tokens</b>. Only <b>≈${fmt(newTokens)}</b> are new since <a class="go" data-go="${follow.prev.ex.id}">#${follow.prev.ex.id}</a>.`));
+  const tok = (n) => `<span class="tok-est">≈${fmt(n)} tokens</span>`;
+  assert.ok(html.includes(tok(sum((s) => s.kind === 'system'))));
+  assert.ok(html.includes(tok(sum((s) => s.kind === 'tool'))));
+  assert.ok(html.includes(tok(sum((s) => s.kind === 'msg' && !s.isNew))));
+
+  const first = items.find((i) => i.tokens && !i.prev && i.cls.kind === 'main');
+  const firstHtml = renderDetail(first, { ...baseState, tab: 'new' });
+  assert.ok(firstHtml.includes(`This request sends <b>${first.tokens.exact ? '' : '≈'}${fmt(first.tokens.total)} tokens</b>.</p>`));
+  assert.doesNotMatch(firstHtml, /are new since/);
+
+  const original = follow.tokens;
+  follow.tokens = null;
+  try {
+    const bare = renderDetail(follow, { ...baseState, tab: 'new' });
+    assert.doesNotMatch(bare, /This request sends/);
+    assert.match(bare, /Resent unchanged/);
+  } finally {
+    follow.tokens = original;
+  }
 });
