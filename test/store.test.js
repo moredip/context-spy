@@ -39,3 +39,39 @@ test('snapshot matches the sample capture shape', () => {
   assert.equal(typeof snapshot.startedAt, 'string');
   assert.equal(snapshot.exchanges.length, 1);
 });
+
+test('onFinish fires once, when an exchange stops being pending', () => {
+  const finished = [];
+  const store = createStore({ onFinish: (ex) => finished.push(ex) });
+  const { id } = store.add({ method: 'POST', path: '/v1/messages' });
+  store.update(id, { status: 200 });
+  assert.equal(finished.length, 0);
+  store.update(id, { state: 'complete', responseBody: 'done' });
+  assert.equal(finished.length, 1);
+  assert.equal(finished[0].id, id);
+  assert.equal(finished[0].state, 'complete');
+  assert.equal(finished[0].status, 200);
+  assert.equal(finished[0].responseBody, 'done');
+  store.update(id, { durationMs: 5 });
+  store.update(id, { state: 'error' });
+  assert.equal(finished.length, 1);
+});
+
+test('a throwing onFinish does not break update', () => {
+  const store = createStore({ onFinish: () => { throw new Error('boom'); } });
+  const { id } = store.add({ method: 'GET', path: '/' });
+  assert.doesNotThrow(() => store.update(id, { state: 'complete' }));
+  assert.equal(store.list()[0].state, 'complete');
+});
+
+test('pending returns copies of the pending exchanges, oldest first', () => {
+  const store = createStore();
+  const a = store.add({ method: 'GET', path: '/a' });
+  const b = store.add({ method: 'GET', path: '/b' });
+  const c = store.add({ method: 'GET', path: '/c' });
+  store.update(b.id, { state: 'complete' });
+  const pending = store.pending();
+  assert.deepEqual(pending.map((ex) => ex.id), [a.id, c.id]);
+  pending[0].path = 'changed';
+  assert.equal(store.list()[0].path, '/a');
+});

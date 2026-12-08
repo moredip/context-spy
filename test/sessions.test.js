@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   NO_SESSION,
   apiIdOf,
+  createFailureReporter,
   createSessionsDir,
   fileNameFor,
   firstPromptOf,
@@ -318,4 +319,16 @@ test('firstPromptOf is null for requests that are not the main conversation', ()
   assert.equal(firstPromptOf(byId(1)), null);
   assert.equal(firstPromptOf(byId(2)), null);
   assert.equal(firstPromptOf({ method: 'POST', path: '/v1/messages', requestBody: 'not json' }), null);
+});
+
+test('the failure reporter logs the first failure, then only at powers of ten', () => {
+  const logged = [];
+  const report = createFailureReporter((message) => logged.push(message));
+  for (let i = 0; i < 1000; i++) report(new Error('disk full'));
+  assert.deepEqual(logged, [
+    "session-xray: couldn't record an exchange: disk full\nsession-xray: recording continues; further failures are counted, not shown.",
+    "session-xray: 10 exchanges couldn't be recorded so far.",
+    "session-xray: 100 exchanges couldn't be recorded so far.",
+    "session-xray: 1000 exchanges couldn't be recorded so far.",
+  ]);
 });

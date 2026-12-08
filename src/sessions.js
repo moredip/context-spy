@@ -208,3 +208,20 @@ export function createSessionsDir(dir = DEFAULT_SESSIONS_DIR) {
     },
   };
 }
+
+// Returns a function to call with each recording failure. A failing disk
+// fails every write, so it logs the first failure in full, then only when
+// the total reaches 10, 100, 1000, and so on.
+export function createFailureReporter(log = console.error) {
+  let count = 0;
+  let nextReport = 10;
+  return (err) => {
+    count++;
+    if (count === 1) {
+      log(`session-xray: couldn't record an exchange: ${err.message}\nsession-xray: recording continues; further failures are counted, not shown.`);
+    } else if (count === nextReport) {
+      log(`session-xray: ${count} exchanges couldn't be recorded so far.`);
+      nextReport *= 10;
+    }
+  };
+}

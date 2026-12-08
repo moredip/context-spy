@@ -3,9 +3,28 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { listen, close } from './helpers.js';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { listen, close, request, readBody } from './helpers.js';
 
 const SERVER = fileURLToPath(new URL('../src/server.js', import.meta.url));
+
+// Runs fn with a fresh temporary directory, which is removed afterwards.
+async function withTmp(fn) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'xray-server-'));
+  try {
+    return await fn(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+// Environment that keeps a server's files inside `dir`.
+const tmpEnv = (dir) => ({
+  XRAY_SESSIONS_DIR: path.join(dir, 'sessions'),
+  XRAY_CAPTURE_DIR: path.join(dir, 'captures'),
+});
 
 // Runs server.js and resolves with its exit code and output once it exits,
 // or kills it and resolves with `code: null` if it is still running after
@@ -36,37 +55,151 @@ async function withBusyPort(fn) {
 }
 
 test('exits non-zero when the proxy port is in use', () =>
-  withBusyPort(async (port) => {
-    const result = await runServer({ XRAY_PROXY_PORT: String(port), XRAY_UI_PORT: '0' });
+  withTmp((dir) => withBusyPort(async (port) => {
+    const result = await runServer({ ...tmpEnv(dir), XRAY_PROXY_PORT: String(port), XRAY_UI_PORT: '0' });
     assert.equal(result.code, 1);
     assert.match(result.stderr, new RegExp(`proxy server on port ${port}: the port is already in use`));
     assert.doesNotMatch(result.stdout, /Run Claude/);
-  }));
+  })));
 
 test('exits non-zero, closing the proxy, when the UI port is in use', () =>
-  withBusyPort(async (port) => {
-    const result = await runServer({ XRAY_PROXY_PORT: '0', XRAY_UI_PORT: String(port) });
+  withTmp((dir) => withBusyPort(async (port) => {
+    const result = await runServer({ ...tmpEnv(dir), XRAY_PROXY_PORT: '0', XRAY_UI_PORT: String(port) });
     assert.equal(result.code, 1);
     assert.match(result.stderr, new RegExp(`UI server on port ${port}: the port is already in use`));
+  })));
+
+// Spawns server.js with a fake upstream, waits for the startup banner, and
+// resolves with the child, its output so far, and the proxy port. Rejects if
+// the server exits first.
+function startServer(env) {
+  const child = spawn(process.execPath, [SERVER], { env: { ...process.env, ...env } });
+  const state = { child, stdout: '', stderr: '' };
+  child.stderr.on('data', (d) => (state.stderr += d));
+  state.ready = new Promise((resolve, reject) => {
+    child.stdout.on('data', (d) => {
+      state.stdout += d;
+      if (state.stdout.includes('Run Claude')) {
+        state.proxyPort = Number(/Proxy: +http:\/\/localhost:(\d+)/.exec(state.stdout)[1]);
+        resolve(state);
+      }
+    });
+    child.on('exit', (code) => reject(new Error(`server exited with ${code}: ${state.stderr}`)));
+  });
+  return state;
+}
+
+// Polls until check() returns something truthy.
+async function waitForAsync(check, { timeoutMs = 5000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const result = await check();
+    if (result) return result;
+    if (Date.now() > deadline) throw new Error('Timed out waiting for condition');
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+const SESSION = '3ddca2be-2986-4d7a-81c6-8f4551fc69e5';
+const REPLY = '{"type":"message","id":"msg_test123","role":"assistant","content":[{"type":"text","text":"hi"}]}';
+const SENT = {
+  model: 'claude-test',
+  metadata: { user_id: JSON.stringify({ session_id: SESSION }) },
+  messages: [{ role: 'user', content: 'hello' }],
+};
+
+function fakeUpstream() {
+  return http.createServer(async (req, res) => {
+    await readBody(req);
+    res.writeHead(200, { 'content-type': 'application/json', 'request-id': 'req_test123' });
+    res.end(REPLY);
+  });
+}
+
+test('prints both addresses on startup', () =>
+  withTmp(async (dir) => {
+    const env = { ...tmpEnv(dir), XRAY_PROXY_PORT: '0', XRAY_UI_PORT: '0' };
+    const server = startServer(env);
+    try {
+      const { stdout: output } = await server.ready;
+      assert.match(output, /Proxy: +http:\/\/localhost:\d+ -> https:\/\/api\.anthropic\.com/);
+      assert.match(output, /UI: +http:\/\/localhost:\d+/);
+      assert.ok(output.includes(`Sessions:    ${env.XRAY_SESSIONS_DIR}`));
+      assert.match(output, /Run Claude: +ANTHROPIC_BASE_URL=http:\/\/localhost:\d+ claude/);
+    } finally {
+      server.child.kill();
+    }
   }));
 
-test('prints both addresses on startup', async () => {
-  const child = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, XRAY_PROXY_PORT: '0', XRAY_UI_PORT: '0' },
-  });
-  try {
-    const output = await new Promise((resolve, reject) => {
-      let stdout = '';
-      child.stdout.on('data', (d) => {
-        stdout += d;
-        if (stdout.includes('Run Claude')) resolve(stdout);
-      });
-      child.on('exit', (code) => reject(new Error(`server exited with ${code}`)));
+test('records each exchange to the sessions directory', () =>
+  withTmp(async (dir) => {
+    const upstream = fakeUpstream();
+    const upstreamPort = await listen(upstream);
+    const server = startServer({
+      ...tmpEnv(dir),
+      XRAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
+      XRAY_PROXY_PORT: '0',
+      XRAY_UI_PORT: '0',
     });
-    assert.match(output, /Proxy: +http:\/\/localhost:\d+ -> https:\/\/api\.anthropic\.com/);
-    assert.match(output, /UI: +http:\/\/localhost:\d+/);
-    assert.match(output, /Run Claude: +ANTHROPIC_BASE_URL=http:\/\/localhost:\d+ claude/);
-  } finally {
-    child.kill();
-  }
-});
+    try {
+      await server.ready;
+      const body = JSON.stringify(SENT);
+      await request(server.proxyPort, {
+        method: 'POST',
+        path: '/v1/messages',
+        headers: { 'content-type': 'application/json' },
+        body,
+      });
+      const sessionDir = path.join(dir, 'sessions', SESSION);
+      const files = await waitForAsync(async () => {
+        try {
+          const found = (await readdir(sessionDir)).filter((n) => !n.startsWith('.'));
+          return found.length === 1 ? found : null;
+        } catch (err) {
+          if (err.code === 'ENOENT') return null;
+          throw err;
+        }
+      });
+      assert.match(files[0], /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z_msg_test123\.json$/);
+      const saved = JSON.parse(await readFile(path.join(sessionDir, files[0]), 'utf8'));
+      assert.equal(saved.sessionId, SESSION);
+      assert.equal(saved.apiId, 'msg_test123');
+      assert.equal(saved.exchange.state, 'complete');
+      assert.equal(saved.exchange.status, 200);
+      assert.equal(saved.exchange.requestId, 'req_test123');
+      assert.equal(saved.exchange.requestBody, body);
+    } finally {
+      server.child.kill();
+      await close(upstream);
+    }
+  }));
+
+test('a failure to record is logged, and proxying still works', () =>
+  withTmp(async (dir) => {
+    const upstream = fakeUpstream();
+    const upstreamPort = await listen(upstream);
+    // A directory can't be created under a regular file.
+    await writeFile(path.join(dir, 'blocker'), '');
+    const server = startServer({
+      ...tmpEnv(dir),
+      XRAY_SESSIONS_DIR: path.join(dir, 'blocker', 'sessions'),
+      XRAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
+      XRAY_PROXY_PORT: '0',
+      XRAY_UI_PORT: '0',
+    });
+    try {
+      await server.ready;
+      const res = await request(server.proxyPort, {
+        method: 'POST',
+        path: '/v1/messages',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(SENT),
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.toString(), REPLY);
+      await waitForAsync(() => server.stderr.includes("couldn't record an exchange"));
+    } finally {
+      server.child.kill();
+      await close(upstream);
+    }
+  }));
