@@ -9,7 +9,7 @@ import { loadSampleCapture as loadRawSampleCapture } from './helpers.js';
 const withKeys = (capture) => ({ ...capture, exchanges: capture.exchanges.map((ex) => ({ ...ex, key: `k${ex.id}` })) });
 const loadSampleCapture = async () => withKeys(await loadRawSampleCapture());
 
-const baseState = { selected: null, tab: 'new', hideSide: false, systemExpanded: false, showOld: false, session: null, skipped: 0 };
+const baseState = { selected: null, tab: 'summary', hideSide: false, systemExpanded: false, showOld: false, session: null, skipped: 0 };
 
 test('esc escapes HTML', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -27,9 +27,9 @@ test('every tab of every sample exchange renders', async () => {
   }
 });
 
-test('the What’s new tab explains what was resent', async () => {
+test('the Summary tab explains what was resent', async () => {
   const items = analyze(await loadSampleCapture());
-  const html = renderDetail(items[6], { ...baseState, tab: 'new' });
+  const html = renderDetail(items[6], { ...baseState, tab: 'summary' });
   assert.match(html, /Conversation A · request 3/);
   assert.match(html, /resends <b>the whole conversation<\/b>: 6 messages\. Only <b>2<\/b> are new since <a class="go" data-go="k5">#5<\/a>/);
   assert.match(html, /The response to <a class="go" data-go="k5">#5<\/a>, sent back as history/);
@@ -66,7 +66,7 @@ test('captured text is escaped', () => {
     ],
   });
   const state = { ...baseState, selected: 'k1' };
-  const html = [renderList(items, state), ...['new', 'request', 'response', 'raw'].map((tab) => renderDetail(items[0], { ...state, tab }))].join('');
+  const html = [renderList(items, state), ...['summary', 'request', 'response', 'raw'].map((tab) => renderDetail(items[0], { ...state, tab }))].join('');
   assert.doesNotMatch(html, /<img/);
 });
 
@@ -128,8 +128,8 @@ test('every segment has a matching data-seg anchor on the Request tab', async ()
     assert.deepEqual(anchors.sort(), item.tokens.segments.map((s) => s.id).sort(), `#${item.ex.id}`);
   }
   const main = items.find((i) => i.tokens && i.cls.kind === 'main');
-  const whatsNew = renderDetail(main, { ...baseState, tab: 'new' });
-  assert.match(whatsNew, /data-seg="seg-msg-\d+"/);
+  const summary = renderDetail(main, { ...baseState, tab: 'summary' });
+  assert.match(summary, /data-seg="seg-msg-\d+"/);
 });
 
 test('a heavily scaled estimate adds a note', async () => {
@@ -157,12 +157,12 @@ test('the Request tab has no token labels without a breakdown', async () => {
   assert.doesNotMatch(html, /tok-est/);
 });
 
-test('the What’s new tab gives the token lesson and per-line token counts', async () => {
+test('the Summary tab gives the token lesson and per-line token counts', async () => {
   const items = analyze(await loadSampleCapture());
   const fmt = (n) => formatTokens(n);
   const follow = items.find((i) => i.tokens && i.prev && i.cls.kind === 'main');
   const tk = follow.tokens;
-  const html = renderDetail(follow, { ...baseState, tab: 'new' });
+  const html = renderDetail(follow, { ...baseState, tab: 'summary' });
   const newTokens = tk.segments.filter((s) => s.isNew).reduce((a, s) => a + s.tokens, 0);
   const sum = (pred) => tk.segments.filter(pred).reduce((a, s) => a + s.tokens, 0);
   assert.ok(html.includes(`This request sends <b>${tk.exact ? '' : '≈'}${fmt(tk.total)} tokens</b>. Only <b>≈${fmt(newTokens)}</b> are new since <a class="go" data-go="${follow.prev.ex.key}">#${follow.prev.ex.id}</a>.`));
@@ -172,14 +172,14 @@ test('the What’s new tab gives the token lesson and per-line token counts', as
   assert.ok(html.includes(tok(sum((s) => s.kind === 'msg' && !s.isNew))));
 
   const first = items.find((i) => i.tokens && !i.prev && i.cls.kind === 'main');
-  const firstHtml = renderDetail(first, { ...baseState, tab: 'new' });
+  const firstHtml = renderDetail(first, { ...baseState, tab: 'summary' });
   assert.ok(firstHtml.includes(`This request sends <b>${first.tokens.exact ? '' : '≈'}${fmt(first.tokens.total)} tokens</b>.</p>`));
   assert.doesNotMatch(firstHtml, /are new since/);
 
   const original = follow.tokens;
   follow.tokens = null;
   try {
-    const bare = renderDetail(follow, { ...baseState, tab: 'new' });
+    const bare = renderDetail(follow, { ...baseState, tab: 'summary' });
     assert.doesNotMatch(bare, /This request sends/);
     assert.match(bare, /Resent unchanged/);
   } finally {
@@ -224,10 +224,10 @@ test('renderMinimap omits the cache line without a boundary, and returns nothing
   assert.equal(renderMinimap({ tokens: { segments: [], total: 0 } }), '');
 });
 
-test('the minimap is on the What’s new and Request tabs of conversation requests only', async () => {
+test('the minimap is on the Summary and Request tabs of conversation requests only', async () => {
   const items = analyze(await loadSampleCapture());
   const main = items[6];
-  for (const tab of ['new', 'request']) assert.match(renderDetail(main, { ...baseState, tab }), /class="minimap"/, tab);
+  for (const tab of ['summary', 'request']) assert.match(renderDetail(main, { ...baseState, tab }), /class="minimap"/, tab);
   for (const tab of ['response', 'raw']) assert.doesNotMatch(renderDetail(main, { ...baseState, tab }), /class="minimap"/, tab);
   // A side call that resends a conversation has one; others don't.
   const forks = items.filter((it) => it.cls.kind === 'side' && it.forkOf);

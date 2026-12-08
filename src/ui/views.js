@@ -420,7 +420,7 @@ export function renderSessions(sessions, state) {
 
 export function tabsFor(item) {
   if (item.cls.kind === 'other') return [['raw', 'Raw']];
-  const tabs = item.cls.kind === 'main' ? [['new', 'What’s new']] : [];
+  const tabs = item.cls.kind === 'main' ? [['summary', 'Summary']] : [];
   tabs.push(['request', 'Request'], ['response', 'Response'], ['raw', 'Raw']);
   return tabs;
 }
@@ -487,7 +487,7 @@ export function renderDetail(item, state) {
       ? `#${ex.id} · ${convLabel(item)}`
       : `#${ex.id} · ${item.cls.kind === 'side' ? 'Side call: ' : ''}${esc(item.cls.label)}`;
 
-  const views = { new: viewWhatsNew, request: viewRequest, response: viewResponse, raw: viewRaw };
+  const views = { summary: viewSummary, request: viewRequest, response: viewResponse, raw: viewRaw };
   let explain = '';
   if (item.cls.kind !== 'main' && tab !== 'raw' && item.cls.explain) {
     const fork = item.forkOf
@@ -512,7 +512,7 @@ export function renderDetail(item, state) {
     usage ? `<span title="${usage.input.toLocaleString('en-US')} input tokens">${usageText}</span>` : '',
   ].join('');
 
-  const showMinimap = (tab === 'new' || tab === 'request') && (item.cls.kind === 'main' || item.forkOf);
+  const showMinimap = (tab === 'summary' || tab === 'request') && (item.cls.kind === 'main' || item.forkOf);
   const minimap = showMinimap ? renderMinimap(item) : '';
 
   const inner = `<div class="detail-inner">
@@ -526,9 +526,9 @@ export function renderDetail(item, state) {
   return minimap ? `<div class="detail-layout">${inner}${minimap}</div>` : inner;
 }
 
-// --- What's new --------------------------------------------------------------
+// --- Summary -----------------------------------------------------------------
 
-function viewWhatsNew(item, state) {
+function viewSummary(item, state) {
   const msgs = item.request.messages;
   const n = msgs.length;
   const newCount = n - item.newFrom;

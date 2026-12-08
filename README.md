@@ -70,7 +70,7 @@ Requests that belong to the same conversation are labeled, for example
 labeled as side calls, such as title generation and prompt suggestions. To
 hide them, select **Conversations only**.
 
-Click a conversation request to open its **What's new** tab. It shows that
+Click a conversation request to open its **Summary** tab. It shows that
 Claude Code resends the whole conversation on every request, which parts are
 unchanged since the previous request, and which messages are new. The other
 tabs show the decoded request, the response rebuilt from the stream, and the
@@ -100,13 +100,13 @@ Some token numbers are exact, and some are estimates:
 session-xray doesn't call the token counting API, and it doesn't show the
 context as a percentage of the context window.
 
-On the **What's new** tab, a sentence at the top turns the totals into a
+On the **Summary** tab, a sentence at the top turns the totals into a
 lesson, for example "This request sends 57k tokens. Only ≈170 are new
 since #5." Each "Resent unchanged" line also shows how many tokens it resends.
 
 #### Context minimap
 
-On the **What's new** and **Request** tabs, a minimap runs down the right side
+On the **Summary** and **Request** tabs, a minimap runs down the right side
 of the detail pane. It appears for conversation requests and for side calls
 that resend a conversation. It shows the whole context to scale, with the
 same colors as the message strip. On the minimap:
@@ -118,7 +118,7 @@ same colors as the message strip. On the minimap:
 
 To jump to a part of the context, click it on the minimap. If that part isn't
 on the current tab, the minimap switches to the **Request** tab, or shows
-earlier messages on **What's new**. The minimap is hidden on narrow screens.
+earlier messages on **Summary**. The minimap is hidden on narrow screens.
 
 ### Recorded sessions
 

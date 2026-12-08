@@ -16,7 +16,7 @@ const savedPrefs = (() => {
 
 const state = {
   selected: null,
-  tab: 'new',
+  tab: 'summary',
   hideSide: !!savedPrefs.hideSide,
   systemExpanded: !!savedPrefs.systemExpanded,
   showOld: false,
@@ -141,7 +141,7 @@ function renderDetailPane({ scrollTop = true } = {}) {
 
 // Moves the minimap's viewport box to cover the segments that are visible in
 // the detail pane. The segment elements on the page are matched to the
-// minimap's segments by id; any segment that isn't on the page (the What's new
+// minimap's segments by id; any segment that isn't on the page (the Summary
 // tab leaves some out) just doesn't count.
 function updateViewport() {
   const bar = $detail.querySelector('.mm-bar');
@@ -224,7 +224,7 @@ function select(key) {
 }
 
 // Scrolls the detail pane to the tool, system block or message with this
-// data-seg id, with a brief highlight. If it isn't on the page, the What's new
+// data-seg id, with a brief highlight. If it isn't on the page, the Summary
 // tab left it out. For an earlier message, that tab turns on "Show" for earlier
 // messages. For a tool or system block, it switches to the Request tab, which
 // shows everything. Either re-render keeps the scroll position, and the scroll
@@ -232,7 +232,7 @@ function select(key) {
 function scrollToSegment(id) {
   const find = () => $detail.querySelector(`[data-seg="${CSS.escape(id)}"]`);
   let el = find();
-  if (!el && state.tab === 'new' && id.startsWith('seg-msg-') && !state.showOld) {
+  if (!el && state.tab === 'summary' && id.startsWith('seg-msg-') && !state.showOld) {
     state.showOld = true;
     renderDetailPane({ scrollTop: false });
     el = find();
