@@ -111,9 +111,18 @@
   }
 
   function analyze(capture) {
-    const items = capture.exchanges.map((ex) => {
-      const request = JSON.parse(ex.requestBody);
-      const response = decodeResponse(ex.responseBody);
+    // The mockup only understands successful /v1/messages exchanges. The
+    // real UI in src/ui handles the rest, such as errors and other paths.
+    const items = capture.exchanges.flatMap((ex) => {
+      let request;
+      let response;
+      try {
+        request = JSON.parse(ex.requestBody);
+        response = decodeResponse(ex.responseBody);
+      } catch {
+        return [];
+      }
+      if (!Array.isArray(request?.messages) || !Array.isArray(response.message?.content)) return [];
       return {
         ex,
         request,

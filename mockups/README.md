@@ -10,31 +10,30 @@ Both mockups read the same hardcoded session from `sample-data.js`.
 
 ## The sample session
 
-Six exchanges, all `POST /v1/messages?beta=true`:
+`sample-data.js` is a real capture of a short interactive Claude Code session
+(version 2.1.339), anonymized and trimmed. It has eight exchanges:
 
 | # | What it is | Response |
 |---|---|---|
-| 1 | Side call: quota check at startup (1 token, not streamed) | `max_tokens` |
-| 2 | Side call: title generation for the first prompt | `{"isNewTopic": true, ...}` |
-| 3 | Main, turn 1: "What does the retry logic in src/client.js do?" | thinking, text, `Read` tool call |
-| 4 | Main, turn 2: same history plus the `tool_result` | text, `end_turn` |
-| 5 | Side call: title generation for the second prompt | `{"isNewTopic": false, ...}` |
-| 6 | Main, turn 3: the whole history plus a second prompt | thinking, text, `Edit` tool call |
+| 1 | Connectivity check: `HEAD /api/hello` | `200`, no body |
+| 2 | Side call: quota check (`max_tokens: 1`, content `"quota"`) | `429` rate-limit error |
+| 3 | Side call: title generation for the first prompt | `{"title":"Retry.js summary"}` |
+| 4 | Main, request 1: "Read retry.js and summarize it in one sentence." | `Read` tool call |
+| 5 | Main, request 2: same history plus the `tool_result` | thinking, text, `end_turn` |
+| 6 | Side call: prompt suggestion, which resends request 5's conversation | `"make it handle async functions too"` |
+| 7 | Main, request 3: the whole history plus a second prompt | text, `end_turn` |
+| 8 | Side call: prompt suggestion, aborted when the session closed | partial stream |
 
-The data is written from memory and isn't confirmed. Replace it with a real
-capture once v0 works. Details to check against real traffic:
+Names, email addresses, paths, and IDs are replaced. The organization's own
+MCP tools are replaced with one generic example, long texts such as the
+system prompt are cut short, and thinking signatures are shortened. For what
+the real traffic taught us, see
+[`docs/traffic-notes.md`](../docs/traffic-notes.md).
 
-- Whether the quota check and the title call exist, and what they look like.
-- Where CLAUDE.md content goes. The sample puts it in a `<system-reminder>`
-  text block at the start of the first user message.
-- How `cache_control` moves between requests. The sample moves the
-  breakpoint to the last block of the newest message, so earlier messages
-  aren't byte-for-byte identical between requests.
-- The format of `metadata.user_id`, and whether it includes a session ID.
-
-Responses are stored as raw SSE text, as the proxy would store them. The v0.1
-mockup parses and reassembles that text, so `v0.1/app.js` is also a first
-sketch of the parsing logic.
+The v0.1 mockup predates the real capture. It skips the exchanges it can't
+read, such as the connectivity check and the error, and it doesn't know about
+system messages or prompt suggestions. The real UI in `src/ui` handles all of
+them.
 
 ## v0.1 design decisions
 
