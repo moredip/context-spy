@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/ui/analysis.js';
-import { contextBreakdown, estimateBlockTokens, estimateTokens, formatTokens, usageOf } from '../src/ui/tokens.js';
+import { contextBreakdown, estimateBlockTokens, estimateTokens, formatTokens, usageOf, viewportBox } from '../src/ui/tokens.js';
 import { loadSampleCapture } from './helpers.js';
 
 test('estimateTokens counts about 4 characters per token for strings', () => {
@@ -192,4 +192,26 @@ test('analyze attaches a breakdown that adds up to the exact usage', async () =>
   assert.equal(b.cacheBoundary, 18546);
   assert.equal(b.segments.filter((s) => s.kind === 'msg').length, byId[4].request.messages.length);
   assert.equal(byId[2].tokens.exact, null); // The quota check errored.
+});
+
+test('viewportBox maps the visible part of each segment onto the bar', () => {
+  // Two segments of 100px on screen, drawn as 10px and 40px in the bar.
+  const segs = [
+    { top: 0, bottom: 100, barTop: 0, barHeight: 10 },
+    { top: 100, bottom: 200, barTop: 10, barHeight: 40 },
+  ];
+  // Whole page visible.
+  assert.deepEqual(viewportBox(segs, 0, 200), { top: 0, height: 50 });
+  // Bottom half of the first and top half of the second.
+  assert.deepEqual(viewportBox(segs, 50, 150), { top: 5, height: 25 });
+  // Only inside the second segment.
+  assert.deepEqual(viewportBox(segs, 100, 150), { top: 10, height: 20 });
+});
+
+test('viewportBox enforces a minimum height and hides when nothing is visible', () => {
+  const segs = [{ top: 0, bottom: 100, barTop: 20, barHeight: 1 }];
+  assert.deepEqual(viewportBox(segs, 0, 100, 6), { top: 17.5, height: 6 });
+  assert.equal(viewportBox(segs, 100, 300), null);
+  assert.equal(viewportBox([], 0, 100), null);
+  assert.equal(viewportBox([{ top: 5, bottom: 5, barTop: 0, barHeight: 1 }], 0, 100), null);
 });

@@ -159,3 +159,28 @@ export function contextBreakdown(item) {
   const cacheBoundary = usage && usage.cacheRead > 0 ? usage.cacheRead : null;
   return { segments, total, exact, scale, cacheBoundary };
 }
+
+// The minimap's viewport box: the part of the bar that matches what's visible
+// in the detail pane. Each entry in `segs` describes one segment that's on the
+// page: `{ barTop, barHeight }` is its place in the bar, and `{ top, bottom }`
+// is its content's place on screen. For each segment, the visible fraction of
+// its content maps to the same fraction of its place in the bar. The box runs
+// from the top of the first visible fraction to the bottom of the last, and is
+// at least `minHeight` tall. Returns `{ top, height }`, or null if no content
+// is visible.
+export function viewportBox(segs, visibleTop, visibleBottom, minHeight = 4) {
+  let start = Infinity;
+  let end = -Infinity;
+  for (const s of segs) {
+    const h = s.bottom - s.top;
+    const from = Math.max(s.top, visibleTop);
+    const to = Math.min(s.bottom, visibleBottom);
+    if (h <= 0 || to <= from) continue;
+    start = Math.min(start, s.barTop + ((from - s.top) / h) * s.barHeight);
+    end = Math.max(end, s.barTop + ((to - s.top) / h) * s.barHeight);
+  }
+  if (start === Infinity) return null;
+  if (end - start >= minHeight) return { top: start, height: end - start };
+  const mid = (start + end) / 2;
+  return { top: mid - minHeight / 2, height: minHeight };
+}

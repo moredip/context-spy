@@ -2,6 +2,7 @@
 // rendered views to the page.
 
 import { analyze } from './analysis.js';
+import { viewportBox } from './tokens.js';
 import { esc, renderDetail, renderList, tabsFor } from './views.js';
 
 const PREFS_KEY = 'session-xray-prefs';
@@ -152,7 +153,54 @@ function renderDetailPane({ scrollTop = true } = {}) {
   $detail.innerHTML = renderDetail(item, state);
   $detail.scrollTop = scrollTop ? 0 : top;
   syncHash();
+  updateViewport();
 }
+
+// Moves the minimap's viewport box to cover the segments that are visible in
+// the detail pane. The segment elements on the page are matched to the
+// minimap's segments by id; any segment that isn't on the page (the What's new
+// tab leaves some out) just doesn't count.
+function updateViewport() {
+  const bar = $detail.querySelector('.mm-bar');
+  if (!bar) return;
+  let box = bar.querySelector('.mm-viewport');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'mm-viewport';
+    bar.appendChild(box);
+  }
+  const barTop = bar.getBoundingClientRect().top;
+  const pane = $detail.getBoundingClientRect();
+  const segs = [];
+  for (const mm of bar.querySelectorAll('.mm-seg')) {
+    const el = $detail.querySelector(`[data-seg="${CSS.escape(mm.dataset.target)}"]`);
+    if (!el) continue;
+    const m = mm.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    segs.push({ top: r.top, bottom: r.bottom, barTop: m.top - barTop, barHeight: m.height });
+  }
+  const v = viewportBox(segs, pane.top, pane.bottom);
+  box.hidden = !v;
+  if (v) {
+    box.style.top = `${v.top}px`;
+    box.style.height = `${v.height}px`;
+  }
+}
+
+// Scrolling and resizing fire often, so update at most once a frame.
+let viewportFrame = 0;
+function scheduleViewport() {
+  if (viewportFrame) return;
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = 0;
+    updateViewport();
+  });
+}
+$detail.addEventListener('scroll', scheduleViewport, { passive: true });
+window.addEventListener('resize', scheduleViewport);
+// Opening or closing a tool (a <details>) changes the page's height. Toggle
+// events don't bubble, so listen in the capture phase.
+$detail.addEventListener('toggle', scheduleViewport, true);
 
 function renderSource() {
   const live = state.source.kind === 'live';
@@ -235,12 +283,19 @@ function select(id) {
 }
 
 // Scrolls the detail pane to the tool, system block or message with this
-// data-seg id, with a brief highlight. If it isn't on the page (the What's new
-// tab leaves out tools, the system prompt and earlier messages), switches to
-// the Request tab, which shows everything.
+// data-seg id, with a brief highlight. If it isn't on the page, the What's new
+// tab left it out. For an earlier message, that tab turns on "Show" for earlier
+// messages. For a tool or system block, it switches to the Request tab, which
+// shows everything. Either re-render keeps the scroll position, and the scroll
+// that follows brings the segment into view.
 function scrollToSegment(id) {
   const find = () => $detail.querySelector(`[data-seg="${CSS.escape(id)}"]`);
   let el = find();
+  if (!el && state.tab === 'new' && id.startsWith('seg-msg-') && !state.showOld) {
+    state.showOld = true;
+    renderDetailPane({ scrollTop: false });
+    el = find();
+  }
   if (!el && state.tab !== 'request') {
     state.tab = 'request';
     renderDetailPane({ scrollTop: false });

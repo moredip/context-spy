@@ -641,6 +641,17 @@ a.go { color: var(--accent); cursor: pointer; }
   border-radius: 1px;
   cursor: pointer;
 }
+.mm-viewport {
+  position: absolute;
+  left: -2px;
+  width: 34px;
+  box-sizing: border-box;
+  background: rgba(127, 127, 127, 0.25);
+  border: 1px solid var(--text);
+  border-radius: 2px;
+  pointer-events: none; /* Clicks go through to the segments. */
+}
+.mm-viewport[hidden] { display: none; }
 .mm-cache { position: absolute; left: -3px; right: 0; height: 0; border-top: 1.5px dashed var(--text); pointer-events: none; }
 .mm-cache span { position: absolute; right: 0; bottom: 1px; font: 600 8.5px/1 var(--mono); color: var(--muted); background: var(--panel); padding: 1px 2px; border-radius: 2px; white-space: nowrap; }
 
