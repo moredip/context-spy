@@ -146,3 +146,9 @@ The request list is flat, so exchanges from different conversations are
 mixed together. Instead, show a hierarchy: a list of conversations, and the
 exchanges within each one. This builds on grouping requests into sessions,
 which is in the deferred list for v0.1.
+
+### Merge request and response into one tab
+
+The detail pane has separate tabs for the request and the response. Instead,
+show the response at the bottom of the request section, so you can read what
+the model was given and what it said back in one place.
