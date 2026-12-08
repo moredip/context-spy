@@ -13,7 +13,7 @@ before(async () => {
   const first = store.add({ method: 'POST', path: '/v1/messages?beta=true' });
   store.update(first.id, { status: 200, state: 'complete', requestBody: '{}', responseBody: 'event: x\n\n' });
   store.add({ method: 'POST', path: '/v1/messages/count_tokens' });
-  server = createUiServer({ store });
+  server = createUiServer({ store, proxyPort: 8787 });
   port = await listen(server);
 });
 
@@ -24,7 +24,27 @@ test('GET / serves the UI page', async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /^text\/html/);
   assert.match(res.body.toString(), /<title>session-xray<\/title>/);
-  assert.match(res.body.toString(), /fetch\('\/api\/capture'\)/);
+  assert.match(res.body.toString(), /<script type="module" src="\/app.js">/);
+});
+
+test('the UI scripts and stylesheet are served with the right types', async () => {
+  for (const [path, type] of [
+    ['/app.js', /^text\/javascript/],
+    ['/views.js', /^text\/javascript/],
+    ['/analysis.js', /^text\/javascript/],
+    ['/styles.css', /^text\/css/],
+  ]) {
+    const res = await request(port, { path });
+    assert.equal(res.status, 200, path);
+    assert.match(res.headers['content-type'], type, path);
+  }
+  assert.match((await request(port, { path: '/app.js' })).body.toString(), /fetchJson\('\/api\/capture'\)/);
+});
+
+test('files outside the static list are not served', async () => {
+  for (const path of ['/index.html', '/../server.js', '/%2e%2e/server.js', '/ui/app.js', '/constructor']) {
+    assert.equal((await request(port, { path })).status, 404, path);
+  }
 });
 
 test('GET /api/capture returns the store snapshot', async () => {
@@ -33,6 +53,7 @@ test('GET /api/capture returns the store snapshot', async () => {
   assert.match(res.headers['content-type'], /^application\/json/);
   const body = JSON.parse(res.body);
   assert.equal(body.startedAt, store.startedAt);
+  assert.deepEqual(body.live, { proxyPort: 8787 });
   assert.deepEqual(
     body.exchanges.map((ex) => [ex.id, ex.state]),
     [[1, 'complete'], [2, 'pending']],

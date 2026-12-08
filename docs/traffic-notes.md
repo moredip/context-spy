@@ -52,9 +52,10 @@ Only interactive sessions make side calls. A `claude -p` run makes none.
   `<system-reminder>` text blocks before your prompt: one with your email and
   the git status, and one with attribution instructions. The test project had
   no CLAUDE.md, so we haven't seen where its content goes.
-- **Thinking** is `{"type": "adaptive", "display": "omitted"}`. The response
-  streams a thinking block with empty text and only a signature, so there's
-  nothing to read.
+- **Thinking** is `{"type": "adaptive", "display": "omitted"}` in `claude -p`
+  and `{"type": "adaptive", "display": "updates"}` in an interactive session.
+  In both captures, the response streamed thinking blocks with empty text and
+  only a signature, so there was nothing to read.
 
 ## Telling conversations apart
 

@@ -3,7 +3,14 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 
-const PAGE = new URL('./ui/index.html', import.meta.url);
+// The UI is plain files with no build step. Only these paths are served.
+const STATIC_FILES = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/views.js': ['views.js', 'text/javascript; charset=utf-8'],
+  '/analysis.js': ['analysis.js', 'text/javascript; charset=utf-8'],
+  '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
+};
 
 // Only these Host values are accepted. A web page on another site can't read
 // responses from this server anyway, but a DNS rebinding attack could make
@@ -12,7 +19,8 @@ const PAGE = new URL('./ui/index.html', import.meta.url);
 // code.
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-export function createUiServer({ store }) {
+// `proxyPort` is only shown in the UI, so it can be left out.
+export function createUiServer({ store, proxyPort = null }) {
   return http.createServer(async (req, res) => {
     let url;
     try {
@@ -24,16 +32,18 @@ export function createUiServer({ store }) {
       return send(res, 403, 'text/plain', 'Forbidden: use http://localhost\n');
     }
 
-    if (req.method === 'GET' && url.pathname === '/') {
+    const file = req.method === 'GET' && Object.hasOwn(STATIC_FILES, url.pathname) && STATIC_FILES[url.pathname];
+    if (file) {
+      const [name, contentType] = file;
       try {
-        return send(res, 200, 'text/html; charset=utf-8', await readFile(PAGE));
+        return send(res, 200, contentType, await readFile(new URL(`./ui/${name}`, import.meta.url)));
       } catch (err) {
-        return send(res, 500, 'text/plain', `Couldn't read the UI page: ${err.message}\n`);
+        return send(res, 500, 'text/plain', `Couldn't read ${name}: ${err.message}\n`);
       }
     }
 
     if (req.method === 'GET' && url.pathname === '/api/capture') {
-      return send(res, 200, 'application/json', JSON.stringify(store.snapshot()));
+      return send(res, 200, 'application/json', JSON.stringify({ ...store.snapshot(), live: { proxyPort } }));
     }
 
     return send(res, 404, 'text/plain', 'Not found\n');

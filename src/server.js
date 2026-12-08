@@ -15,27 +15,30 @@ const config = {
 };
 
 const store = createStore();
-const servers = [
-  { name: 'proxy', port: config.proxyPort, server: createProxyServer({ store, upstream: config.upstream }) },
-  { name: 'UI', port: config.uiPort, server: createUiServer({ store }) },
-];
-
 const ports = {};
-for (const { name, port, server } of servers) {
-  try {
-    ports[name] = await listen(server, port);
-  } catch (err) {
-    const reason = err.code === 'EADDRINUSE' ? 'the port is already in use' : err.message;
-    console.error(`session-xray: couldn't start the ${name} server on port ${port}: ${reason}.`);
-    for (const s of servers) s.server.close();
-    process.exit(1);
-  }
-}
+const started = [];
+
+// Start the proxy first, so the UI can show the port it got.
+await start('proxy', config.proxyPort, () => createProxyServer({ store, upstream: config.upstream }));
+await start('UI', config.uiPort, () => createUiServer({ store, proxyPort: ports.proxy }));
 
 console.log(`session-xray
 Proxy:       http://localhost:${ports.proxy} -> ${config.upstream}
 UI:          http://localhost:${ports.UI}
 Run Claude:  ANTHROPIC_BASE_URL=http://localhost:${ports.proxy} claude`);
+
+async function start(name, port, create) {
+  const server = create();
+  started.push(server);
+  try {
+    ports[name] = await listen(server, port);
+  } catch (err) {
+    const reason = err.code === 'EADDRINUSE' ? 'the port is already in use' : err.message;
+    console.error(`session-xray: couldn't start the ${name} server on port ${port}: ${reason}.`);
+    for (const s of started) s.close();
+    process.exit(1);
+  }
+}
 
 function listen(server, port) {
   return new Promise((resolve, reject) => {

@@ -234,7 +234,7 @@ function sideCallLabel(request) {
     return {
       label: 'Quota check',
       explain:
-        'A one-token request. Claude Code sends it at startup to check that the account works and to read rate-limit information. It isn’t part of any conversation.',
+        'A one-token request. Claude Code sends it to check that the account works and to read rate-limit information. It isn’t part of any conversation.',
     };
   }
   if (/\btitle\b|new (conversation )?topic/i.test(systemText(request))) {
