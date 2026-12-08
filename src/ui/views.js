@@ -406,6 +406,51 @@ export function tabsFor(item) {
   return tabs;
 }
 
+// --- Context minimap ---------------------------------------------------------
+
+const MINIMAP_COLOR = { tool: 'tool', system: 'system' };
+const MSG_COLOR = { u: 'user', a: 'assistant', t: 'tool', s: 'system' };
+const pct = (n) => `${Math.round(n * 1000) / 1000}%`;
+
+// The minimap: the whole context drawn to scale, top to bottom in model
+// order. Returns '' when the item has no breakdown to draw. Segment heights
+// are percentages of the bar, so CSS does the layout. Each segment and each
+// marker has data-target, the data-seg id of the element it scrolls to.
+export function renderMinimap(item) {
+  const t = item?.tokens;
+  if (!t || !t.segments?.length || !(t.total > 0)) return '';
+  const approx = t.exact === null || t.exact === undefined ? '≈' : '';
+
+  let before = 0;
+  const parts = [];
+  const markers = [];
+  for (const seg of t.segments) {
+    const color = seg.kind === 'msg' ? MSG_COLOR[seg.msgKind] ?? 'system' : MINIMAP_COLOR[seg.kind];
+    const faded = seg.kind === 'msg' && !seg.isNew;
+    const title = `${seg.label} · ≈${formatTokens(seg.tokens)} tokens`;
+    parts.push(
+      `<div class="mm-seg ${color}${faded ? ' faded' : ''}" data-target="${esc(seg.id)}" style="height: ${pct((seg.tokens / t.total) * 100)}" title="${esc(title)}"></div>`,
+    );
+    if (seg.kind === 'msg' && seg.isNew) {
+      markers.push(
+        `<div class="mm-marker ${color}" data-target="${esc(seg.id)}" style="top: ${pct((before / t.total) * 100)}" title="${esc(`New: ${title}`)}"></div>`,
+      );
+    }
+    before += seg.tokens;
+  }
+
+  let cache = '';
+  if (t.cacheBoundary != null && t.cacheBoundary > 0) {
+    const title = `Cached above: ${formatTokens(t.cacheBoundary)} tokens were read from the prompt cache`;
+    cache = `<div class="mm-cache" style="top: ${pct((t.cacheBoundary / t.total) * 100)}" title="${esc(title)}"><span>cached above</span></div>`;
+  }
+
+  return `<aside class="minimap" aria-label="Context minimap" title="${esc(`${approx}${formatTokens(t.total)} tokens in this request`)}">
+    <div class="mm-total">${approx}${formatTokens(t.total)}</div>
+    <div class="mm-bar"><div class="mm-segs">${parts.join('')}</div>${markers.join('')}${cache}</div>
+  </aside>`;
+}
+
 export function renderDetail(item, state) {
   if (!item) return `<div class="detail-inner"><p class="muted">Select an exchange.</p></div>`;
   const tabs = tabsFor(item);
@@ -441,7 +486,10 @@ export function renderDetail(item, state) {
     usage ? `<span title="${usage.input.toLocaleString('en-US')} input tokens">${usageText}</span>` : '',
   ].join('');
 
-  return `<div class="detail-inner">
+  const showMinimap = (tab === 'new' || tab === 'request') && (item.cls.kind === 'main' || item.forkOf);
+  const minimap = showMinimap ? renderMinimap(item) : '';
+
+  const inner = `<div class="detail-inner">
     <div class="detail-head"><h2>${title}</h2><div class="meta">${meta}</div></div>
     <div class="tabs" role="tablist">
       ${tabs.map(([k, label]) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}" role="tab" aria-selected="${tab === k}">${label}</button>`).join('')}
@@ -449,6 +497,7 @@ export function renderDetail(item, state) {
     ${explain}
     ${views[tab](item, state)}
   </div>`;
+  return minimap ? `<div class="detail-layout">${inner}${minimap}</div>` : inner;
 }
 
 // --- What's new --------------------------------------------------------------

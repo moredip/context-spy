@@ -234,6 +234,25 @@ function select(id) {
   renderDetailPane();
 }
 
+// Scrolls the detail pane to the tool, system block or message with this
+// data-seg id, with a brief highlight. If it isn't on the page (the What's new
+// tab leaves out tools, the system prompt and earlier messages), switches to
+// the Request tab, which shows everything.
+function scrollToSegment(id) {
+  const find = () => $detail.querySelector(`[data-seg="${CSS.escape(id)}"]`);
+  let el = find();
+  if (!el && state.tab !== 'request') {
+    state.tab = 'request';
+    renderDetailPane({ scrollTop: false });
+    el = find();
+  }
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('seg-flash');
+  void el.offsetWidth; // Restart the animation.
+  el.classList.add('seg-flash');
+}
+
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
@@ -247,6 +266,8 @@ document.addEventListener('click', (e) => {
     select(Number(go.dataset.go));
     return $list.querySelector('.row.selected')?.scrollIntoView({ block: 'nearest' });
   }
+  const target = t.closest('[data-target]');
+  if (target) return scrollToSegment(target.dataset.target);
   const tab = t.closest('[data-tab]') ?? t.closest('[data-tab-go]');
   if (tab) {
     state.tab = tab.dataset.tab ?? tab.dataset.tabGo;
