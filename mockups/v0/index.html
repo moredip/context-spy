@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>session-xray v0</title>
+<style>
+  /* v0 is deliberately unstyled beyond basic readability. */
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  .mock-note { font-size: 12px; opacity: 0.7; }
+  table { border-collapse: collapse; width: 100%; max-width: 900px; }
+  th, td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid #8884; white-space: nowrap; }
+  td.path { font-family: ui-monospace, Menlo, monospace; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #8882; }
+  tbody tr.selected { background: #8884; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 800px) { .panes { grid-template-columns: 1fr; } }
+  .panes > div { min-width: 0; }
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  pre { font: 12px/1.45 ui-monospace, Menlo, monospace; border: 1px solid #8886; padding: 8px; margin: 0;
+        max-height: 70vh; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>session-xray</h1>
+<p class="mock-note">Mockup of v0 with hardcoded sample data. In the real app, refresh the page to see new exchanges.</p>
+
+<table>
+  <thead><tr><th>#</th><th>Method</th><th>Path</th><th>Timestamp</th><th>Status</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+
+<div id="detail" hidden>
+  <div class="panes">
+    <div><h2 id="req-title">Request body</h2><pre id="req"></pre></div>
+    <div><h2 id="res-title">Response body</h2><pre id="res"></pre></div>
+  </div>
+</div>
+
+<script src="../sample-data.js"></script>
+<script>
+  const exchanges = window.SAMPLE_CAPTURE.exchanges.slice().reverse(); // newest first
+  const rows = document.getElementById('rows');
+
+  for (const ex of exchanges) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${ex.id}</td><td>${ex.method}</td><td class="path"></td><td>${ex.timestamp}</td><td>${ex.status}</td>`;
+    tr.querySelector('.path').textContent = ex.path;
+    tr.addEventListener('click', () => show(ex, tr));
+    rows.appendChild(tr);
+  }
+
+  function show(ex, tr) {
+    document.querySelectorAll('tr.selected').forEach((r) => r.classList.remove('selected'));
+    tr.classList.add('selected');
+    document.getElementById('detail').hidden = false;
+    // Pretty-printing the JSON is the only processing v0 does.
+    let req = ex.requestBody;
+    try { req = JSON.stringify(JSON.parse(req), null, 2); } catch {}
+    document.getElementById('req-title').textContent = `Request body (#${ex.id})`;
+    document.getElementById('res-title').textContent = `Response body (#${ex.id})`;
+    document.getElementById('req').textContent = req;
+    document.getElementById('res').textContent = ex.responseBody;
+  }
+</script>
+</body>
+</html>
