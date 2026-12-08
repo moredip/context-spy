@@ -1,5 +1,9 @@
 # Plan: record every exchange to disk, grouped by session
 
+**Status:** Implemented on the `session-storage` branch. Where the
+implementation differs from the original plan, this document now describes
+what was built.
+
 This plan covers the "Save captures automatically" idea in
 `docs/ROADMAP.md`. Today, captures stay in memory until you click **Save
 capture**. After this change, the proxy writes every exchange to disk as it
@@ -79,9 +83,9 @@ One file per exchange, named `<start time>_<api id>.json`:
      got as far as starting has one, including aborted ones.
   2. The request ID, `req_…`, from the `request-id` response header. API
      responses carry one, including errors: the `429` quota check in the
-     sample capture has it in its body too. Check during step 1 whether
-     `HEAD /api/hello` gets one. The proxy doesn't keep headers today, so
-     it starts keeping this one. It isn't a secret.
+     sample capture has it in its body too. `HEAD /api/hello` doesn't get
+     one, so connectivity checks use a local ID. The proxy didn't keep
+     headers before, so it starts keeping this one. It isn't a secret.
   3. A local ID, `local-<8 random hex digits>`, for exchanges that never got
      a response, such as when the upstream couldn't be reached.
 
@@ -117,7 +121,9 @@ The file contents:
 `sessionId` is the raw value from the request, even when the file is in
 `_no-session/`. The reader skips files with another `format`, a newer
 `version`, or JSON it can't parse, and counts them so the UI can say how
-many it skipped.
+many it skipped. It ignores files whose names don't start with a time, such
+as a `notes.json` that you leave in a session directory, so a stray file
+can't break the session list.
 
 ## When exchanges are written
 
@@ -127,9 +133,11 @@ An exchange is written once, when it finishes as `complete`, `error`, or
 - An exchange isn't complete until its response ends, and its session ID
   isn't known until its request body has arrived.
 - A single write can be made all or nothing. Write to a temporary file in
-  the same directory, with a name that starts with `.`, then rename it. A
-  crash never leaves a half-written file, and readers ignore names that
-  start with `.`.
+  the same directory, with a name that starts with `.`, then hard-link it to
+  its final name and remove the temporary file. A crash never leaves a
+  half-written file, and readers ignore names that start with `.`. Unlike a
+  rename, a link fails if the target exists, so a write never overwrites a
+  file. If the name is taken, the write adds `-2`, `-3`, and so on.
 
 While an exchange is in progress, it's only in memory, in the store. When
 the UI asks for a session, the server adds that session's in-progress
@@ -139,8 +147,9 @@ traffic goes missing, and it's acceptable.
 
 If a write fails, for example because the disk is full, session-xray logs
 the error and keeps proxying. Claude Code is never affected by storage. The
-first failure is logged in full. After that, session-xray logs a count, so a
-full disk doesn't flood the terminal.
+first failure is logged in full. After that, session-xray logs the count
+when it reaches 10, 100, 1000, and so on, so a full disk doesn't flood the
+terminal.
 
 Two copies of session-xray on different ports can share the directory: each
 exchange has its own file, and the names don't collide.
@@ -203,17 +212,24 @@ when it's missing or out of date. See [Future work](#future-work).
 
 - **`proxy.js`:** records the `request-id` response header as `requestId`.
 - **`store.js`:** `createStore({ onFinish })` calls `onFinish(exchange)`
-  once, when an exchange first leaves `pending`. Adds
-  `pending(sessionId)`, which returns that session's in-progress
-  exchanges. The store keeps its in-memory cap.
+  once, when an exchange first leaves `pending`, and ignores errors from it.
+  Adds `pending()`, which returns copies of all in-progress exchanges. It
+  takes no session ID, because `GET /api/sessions` needs all of them; the UI
+  server groups them by session. The store keeps its in-memory cap.
+  `snapshot()` and `startedAt` are removed in step 5, because only the old
+  capture routes used them.
 - **`server.js`:** reads `XRAY_SESSIONS_DIR`, connects the store's
-  `onFinish` to `sessions.write()`, catches and logs write failures, and
-  prints the sessions directory at startup.
+  `onFinish` to `sessions.write()`, logs write failures with
+  `createFailureReporter()` from `sessions.js`, and prints the sessions
+  directory at startup.
 - **`ui-server.js`:**
-  - `GET /api/sessions` returns `{ dir, sessions }` from `list()`. It adds
-    sessions that so far have only in-progress exchanges.
-  - `GET /api/sessions/:id` returns `read(id)` plus that session's
-    in-progress exchanges, sorted by start time and numbered.
+  - `GET /api/sessions` returns `{ dir, proxyPort, sessions }` from
+    `list()`, with in-progress exchanges added to the counts and times. It
+    adds sessions that so far have only in-progress exchanges.
+  - `GET /api/sessions/:id` returns `{ id, proxyPort, startedAt, exchanges,
+    skipped }`: `read(id)` plus that session's in-progress exchanges, sorted
+    by start time and numbered. An ID that isn't a UUID or `_no-session`
+    gets a 400, and an unknown session a 404.
   - `/api/capture`, `/api/captures`, and `/api/captures/:name` are removed,
     along with `src/captures.js`.
 - **UI (`app.js`, `views.js`, `index.html`, `styles.css`):**
@@ -238,12 +254,13 @@ step. Run `npm test` before each commit, per `AGENTS.md`.
 3. **Record every exchange.** `onFinish` in the store, wired to
    `sessions.write()` in `server.js`, with logged failures and the startup
    line. Add a test that sends an exchange through the proxy to a fake
-   upstream, stops the server, starts it again, and finds the exchange in
-   the right directory. After this step, everything is recorded, though the
-   UI still shows only the live capture.
+   upstream and finds the exchange in the right directory. After this
+   step, everything is recorded, though the UI still shows only the live
+   capture.
 4. **Session routes.** `GET /api/sessions` and `GET /api/sessions/:id`,
    including in-progress exchanges. The old routes stay for now, so the UI
-   keeps working.
+   keeps working. Add a test that records an exchange, restarts the
+   server, and reads the exchange back through `GET /api/sessions/:id`.
 5. **Session UI.** The session list, the URL, keys and labels, and removing
    Save, Load, and Choose file. Remove the old routes and `captures.js` in
    the same commit.
