@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/ui/analysis.js';
-import { contextBreakdown, estimateBlockTokens, estimateTokens, formatTokens, usageOf, viewportBox } from '../src/ui/tokens.js';
+import { contextBreakdown, estimateBlockTokens, estimateTokens, formatTokens, tickStep, usageOf, viewportBox } from '../src/ui/tokens.js';
 import { loadSampleCapture } from './helpers.js';
 
 test('estimateTokens counts about 4 characters per token for strings', () => {
@@ -214,4 +214,13 @@ test('viewportBox enforces a minimum height and hides when nothing is visible', 
   assert.equal(viewportBox(segs, 100, 300), null);
   assert.equal(viewportBox([], 0, 100), null);
   assert.equal(viewportBox([{ top: 5, bottom: 5, barTop: 0, barHeight: 1 }], 0, 100), null);
+});
+
+test('tickStep picks a round interval that gives a handful of ticks', () => {
+  assert.equal(tickStep(57_000), 10_000);
+  assert.equal(tickStep(180_000), 50_000);
+  assert.equal(tickStep(1_200), 1_000);
+  assert.equal(tickStep(5_000), 1_000);
+  assert.equal(tickStep(6_000), 2_000);
+  assert.equal(tickStep(900_000), 200_000);
 });

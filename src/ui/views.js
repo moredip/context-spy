@@ -2,7 +2,7 @@
 // can render every view in Node. All captured text is escaped with `esc`.
 
 import { blocksOf, msgKind, stripReminders, systemBlocks } from './analysis.js';
-import { formatTokens, usageOf } from './tokens.js';
+import { formatTokens, tickStep, usageOf } from './tokens.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -445,9 +445,16 @@ export function renderMinimap(item) {
     cache = `<div class="mm-cache" style="top: ${pct((t.cacheBoundary / t.total) * 100)}" title="${esc(title)}"><span>cached above</span></div>`;
   }
 
+  // A scale down the left of the bar, at round intervals.
+  const step = tickStep(t.total);
+  const ticks = [];
+  for (let at = step; at < t.total; at += step) {
+    ticks.push(`<div class="mm-tick" style="top: ${pct((at / t.total) * 100)}"><span>${formatTokens(at)}</span></div>`);
+  }
+
   return `<aside class="minimap" aria-label="Context minimap" title="${esc(`${approx}${formatTokens(t.total)} tokens in this request`)}">
     <div class="mm-total">${approx}${formatTokens(t.total)}</div>
-    <div class="mm-bar"><div class="mm-segs">${parts.join('')}</div>${markers.join('')}${cache}</div>
+    <div class="mm-bar">${ticks.join('')}<div class="mm-segs">${parts.join('')}</div>${markers.join('')}${cache}</div>
   </aside>`;
 }
 

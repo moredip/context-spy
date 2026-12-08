@@ -231,3 +231,13 @@ test('the minimap is on the What’s new and Request tabs of conversation reques
     for (const [tab] of tabsFor(it)) assert.doesNotMatch(renderDetail(it, { ...baseState, tab }), /class="minimap"/, `#${it.ex.id} ${tab}`);
   }
 });
+
+test('renderMinimap draws a scale at round intervals', () => {
+  const item = { tokens: { segments: [{ id: 'seg-msg-0', kind: 'msg', msgKind: 'u', label: '[0] your prompt', tokens: 57_000, isNew: true }], total: 57_000, exact: 57_000, cacheBoundary: null } };
+  const ticks = [...renderMinimap(item).matchAll(/class="mm-tick" style="top: ([\d.]+)%"><span>([^<]+)<\/span>/g)];
+  assert.deepEqual(
+    ticks.map((m) => m[2]),
+    ['10k', '20k', '30k', '40k', '50k'],
+  );
+  assert.equal(Number(ticks[0][1]).toFixed(2), ((10 / 57) * 100).toFixed(2));
+});
