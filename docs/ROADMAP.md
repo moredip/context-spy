@@ -35,11 +35,13 @@ read the raw JSON that Claude Code sent for each turn.
 
 ## v0.1: Make the traffic readable
 
+**Status:** Complete.
+
 In v0.1, the UI starts explaining the traffic instead of only showing it. The
 main thing to teach is that **every request resends the whole conversation**.
 The context window is rebuilt from scratch on every turn, and it keeps growing.
 
-### Proposed scope
+### Scope
 
 1. **Decoded request view.** Split each request into its parts: model, system
    prompt, tool definitions, and messages. Show the messages as a readable
@@ -78,10 +80,16 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
   [How Claude Code behaves differently through
   session-xray](base-url-differences.md).
 
-### Open questions
+### Answered questions
 
-- How should we tell which requests belong to the same conversation?
-  Comparing message prefixes is one option, and request metadata might be
-  another.
-- Should v0.1 show the full system prompt, or a collapsible summary? It's long,
-  but seeing it is part of the lesson.
+- **How do we tell which requests belong to the same conversation?** By
+  comparing message prefixes, with two differences ignored: the
+  `cache_control` breakpoint, which moves on every request, and content that
+  switches between a string and a list of blocks. Requests must also have
+  the same `session_id` in `metadata.user_id`. Prompt-suggestion side calls
+  also resend the conversation, so they're detected by their
+  `[SUGGESTION MODE` instruction and kept out. For details, see
+  [What Claude Code's traffic looks like](traffic-notes.md).
+- **Should v0.1 show the full system prompt?** It shows a preview of each
+  long system block, with one click to show the full text. The What's new
+  tab lists the system prompt as resent unchanged, with a link to it.

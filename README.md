@@ -52,11 +52,35 @@ nothing to install.
    ```
 
 3. Use Claude Code as usual. To see the captured traffic, open
-   [http://localhost:8788](http://localhost:8788) and refresh the page to see
-   new requests.
+   [http://localhost:8788](http://localhost:8788). To see new requests, click
+   **Refresh**.
 
-Captures are kept in memory only, so they're lost when you stop session-xray.
-Auth headers are never stored or shown.
+### Read the traffic
+
+The list on the left shows every request, newest first. Requests that belong
+to the same conversation are labeled, for example "Conversation A · request
+3". Requests that aren't conversation turns are labeled as side calls, such
+as title generation and prompt suggestions. To hide them, select
+**Conversations only**.
+
+Click a conversation request to open its **What's new** tab. It shows that
+Claude Code resends the whole conversation on every request, which parts are
+unchanged since the previous request, and which messages are new. The other
+tabs show the decoded request, the response rebuilt from the stream, and the
+raw bodies.
+
+### Save and load captures
+
+Captures are kept in memory until you save them. To keep a session after you
+stop session-xray, click **Save capture**. session-xray writes the capture to
+`~/.session-xray/captures/` as a JSON file that only you can read.
+
+To view a saved capture, click **Load capture…** and pick it from the list,
+or click **Choose file…** to open a capture file from anywhere on disk. To
+return to the live capture, click **Back to live**.
+
+Captures contain your prompts, code, and file contents, so read a capture
+before you share it. Auth headers are never stored or shown.
 
 Through session-xray, Claude Code skips a few calls that it makes only to
 Anthropic's own API address, such as fetching managed settings and
@@ -71,6 +95,7 @@ session-xray](docs/base-url-differences.md).
 | `XRAY_PROXY_PORT` | `8787` | Port for the proxy. |
 | `XRAY_UI_PORT` | `8788` | Port for the web UI. |
 | `XRAY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
+| `XRAY_CAPTURE_DIR` | `~/.session-xray/captures` | Where saved captures go. |
 
 Both servers listen on `127.0.0.1` only. Claude Code sends your credentials
 to the proxy over plain HTTP, so the proxy must not be reachable from other
@@ -84,5 +109,7 @@ npm test
 
 ## Status
 
-This project is in early development. v0, the steel thread described in
-[`docs/ROADMAP.md`](docs/ROADMAP.md), shows raw traffic without interpreting it.
+This project is in early development. v0.1, described in
+[`docs/ROADMAP.md`](docs/ROADMAP.md), makes the traffic readable and lets you
+save captures. For what Claude Code's traffic looks like, see
+[`docs/traffic-notes.md`](docs/traffic-notes.md).
