@@ -69,6 +69,13 @@ unchanged since the previous request, and which messages are new. The other
 tabs show the decoded request, the response rebuilt from the stream, and the
 raw bodies.
 
+The **Request** tab lists the request in the order the model reads it: tools,
+then the system prompt, then messages. Each section heading, tool, system
+block, and message shows an estimated token count, such as "≈14.2k tokens". The
+API reports only a total for the whole request, so session-xray estimates each
+part from its text and scales the estimates to match that total. Treat the
+per-part numbers as approximate. When the scaling is large, the tab says so.
+
 ### Save and load captures
 
 Captures are kept in memory until you save them. To keep a session after you

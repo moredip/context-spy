@@ -229,13 +229,24 @@ function originOf(msg, index, item) {
   return hasReminder ? 'Your prompt, plus context that Claude Code added' : 'Your prompt';
 }
 
-function renderMessage(msg, index, item, { markNew }) {
+// Maps segment id to segment for one item's token breakdown, so renderers
+// can look up a part's tokens without searching the array. Empty when the
+// item has no breakdown.
+const segmentMap = (item) => new Map((item.tokens?.segments ?? []).map((s) => [s.id, s]));
+
+// Per-part numbers are estimates, even when scaled to the exact total.
+const tokenLabel = (seg, suffix = '') =>
+  seg ? `<span class="tok-est">≈${formatTokens(seg.tokens)}${suffix}</span>` : '';
+
+function renderMessage(msg, index, item, { markNew, segs }) {
+  const id = `seg-msg-${index}`;
   const isNew = index >= item.newFrom;
   const cls = [esc(msg.role), markNew && isNew ? 'is-new' : '', markNew && !isNew ? 'is-old' : ''].join(' ');
-  return `<div class="msg ${cls}">
+  return `<div class="msg ${cls}" data-seg="${id}">
     <div class="msg-head">
       <span class="role">${esc(msg.role)}</span>
       <span class="idx">message ${index + 1}</span>
+      ${tokenLabel(segs.get(id), ' tokens')}
       <span class="origin">${originOf(msg, index, item)}</span>
       ${markNew && isNew ? '<span class="badge-new">NEW</span>' : ''}
     </div>
@@ -449,6 +460,7 @@ function viewWhatsNew(item, state) {
   const prev = item.prev;
   const toolCount = item.request.tools.length;
   const sysCount = systemBlocks(item.request).length;
+  const segs = segmentMap(item);
 
   let lesson;
   if (!prev) {
@@ -478,7 +490,7 @@ function viewWhatsNew(item, state) {
   const from = prev && !state.showOld ? item.newFrom : 0;
   const messages = msgs
     .slice(from)
-    .map((m, i) => renderMessage(m, from + i, item, { markNew: !!prev }))
+    .map((m, i) => renderMessage(m, from + i, item, { markNew: !!prev, segs }))
     .join('');
 
   const next = item.next;
@@ -521,6 +533,17 @@ function viewRequest(item, state) {
     })
     .join('');
 
+  const segs = segmentMap(item);
+  // Section headings show the sum of their segments' tokens.
+  const sectionTokens = (kind) => {
+    const parts = (item.tokens?.segments ?? []).filter((s) => s.kind === kind);
+    return parts.length ? ` · ≈${formatTokens(parts.reduce((sum, s) => sum + s.tokens, 0))} tokens` : '';
+  };
+  const scale = item.tokens?.scale;
+  const scaleNote =
+    scale != null && (scale < 0.5 || scale > 2)
+      ? '<p class="muted">The per-part token numbers are estimates that were scaled a lot to match the exact total, so they are rough.</p>'
+      : '';
   // Long system prompts are collapsed to a preview by default. Seeing the
   // prompt is part of the lesson, so the preview stays visible.
   const sys = systemBlocks(r);
@@ -529,8 +552,8 @@ function viewRequest(item, state) {
   const sysHtml = sys.length
     ? sys
         .map(
-          (b, i) => `<div class="sysblock${!state.systemExpanded && isLong(b) ? ' collapsed' : ''}">
-            <div class="label">system[${i}]</div><pre>${esc(b.text ?? JSON.stringify(b))}</pre></div>`,
+          (b, i) => `<div class="sysblock${!state.systemExpanded && isLong(b) ? ' collapsed' : ''}" data-seg="seg-system-${i}">
+            <div class="label">system[${i}] ${tokenLabel(segs.get(`seg-system-${i}`), ' tokens')}</div><pre>${esc(b.text ?? JSON.stringify(b))}</pre></div>`,
         )
         .join('') +
       (anyLong
@@ -541,7 +564,7 @@ function viewRequest(item, state) {
   const tools = r.tools ?? [];
   const toolsHtml = tools.length
     ? `<div class="toolsdef">${tools
-        .map((t) => {
+        .map((t, i) => {
           const props = t.input_schema?.properties ?? {};
           const required = new Set(t.input_schema?.required ?? []);
           const rows = Object.entries(props)
@@ -551,7 +574,7 @@ function viewRequest(item, state) {
             )
             .join('');
           const desc = t.description ?? '';
-          return `<details><summary><span class="tname">${esc(t.name ?? t.type ?? '?')}</span><span class="tdesc">${esc(desc.split('\n')[0])}</span></summary>
+          return `<details data-seg="seg-tool-${i}"><summary><span class="tname">${esc(t.name ?? t.type ?? '?')}</span>${tokenLabel(segs.get(`seg-tool-${i}`))}<span class="tdesc">${esc(desc.split('\n')[0])}</span></summary>
             <div class="tbody"><p class="full">${esc(desc)}</p>
             ${rows ? `<table class="schema"><tr><th>Parameter</th><th>Type</th><th>Description</th></tr>${rows}</table>` : ''}</div></details>`;
         })
@@ -559,13 +582,14 @@ function viewRequest(item, state) {
     : '<p class="muted">No tools. Requests without tools are usually side calls.</p>';
 
   const markNew = item.cls.kind === 'main' && !!item.prev;
-  const messages = r.messages.map((m, i) => renderMessage(m, i, item, { markNew })).join('');
+  const messages = r.messages.map((m, i) => renderMessage(m, i, item, { markNew, segs })).join('');
 
-  return `
+  // The sections follow the order the model reads them.
+  return `${scaleNote}
     <div class="section"><h3>Model and parameters</h3><dl class="params"><dt>model</dt><dd><code>${esc(r.model ?? '')}</code></dd>${params}</dl></div>
-    <div class="section"><h3>System prompt · ${plural(sys.length, 'block')}</h3>${sysHtml}</div>
-    <div class="section"><h3>Tools · ${tools.length}</h3>${toolsHtml}</div>
-    <div class="section"><h3>Messages · ${r.messages.length}</h3>${messages}</div>`;
+    <div class="section"><h3>Tools · ${tools.length}${sectionTokens('tool')}</h3>${toolsHtml}</div>
+    <div class="section"><h3>System prompt · ${plural(sys.length, 'block')}${sectionTokens('system')}</h3>${sysHtml}</div>
+    <div class="section"><h3>Messages · ${r.messages.length}${sectionTokens('msg')}</h3>${messages}</div>`;
 }
 
 // --- Response ----------------------------------------------------------------

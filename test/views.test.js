@@ -97,3 +97,55 @@ test('requests without usage show no token totals', async () => {
   const html = renderDetail(quota, { ...baseState, tab: 'response' });
   assert.doesNotMatch(html, / in · |output tokens/);
 });
+
+test('the Request tab lists tools, system, then messages, with token labels', async () => {
+  const items = analyze(await loadSampleCapture());
+  const item = items.find((i) => i.tokens && i.request.tools?.length);
+  const html = renderDetail(item, { ...baseState, tab: 'request' });
+  const at = (re) => html.search(re);
+  assert.ok(at(/<h3>Tools · /) > 0);
+  assert.ok(at(/<h3>Tools · /) < at(/<h3>System prompt · /));
+  assert.ok(at(/<h3>System prompt · /) < at(/<h3>Messages · /));
+  for (const name of ['Tools', 'System prompt', 'Messages']) {
+    assert.match(html, new RegExp(`<h3>${name} · [^<]*· ≈[\\d.]+[kM]? tokens</h3>`));
+  }
+  assert.match(html, /<span class="idx">message 1<\/span>\s*<span class="tok-est">≈[\d.]+[kM]? tokens<\/span>/);
+  assert.match(html, /<span class="tname">[^<]*<\/span><span class="tok-est">≈/);
+});
+
+test('every segment has a matching data-seg anchor on the Request tab', async () => {
+  const items = analyze(await loadSampleCapture());
+  for (const item of items.filter((i) => i.tokens)) {
+    const html = renderDetail(item, { ...baseState, tab: 'request' });
+    const anchors = [...html.matchAll(/data-seg="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(anchors.sort(), item.tokens.segments.map((s) => s.id).sort(), `#${item.ex.id}`);
+  }
+  const main = items.find((i) => i.tokens && i.cls.kind === 'main');
+  const whatsNew = renderDetail(main, { ...baseState, tab: 'new' });
+  assert.match(whatsNew, /data-seg="seg-msg-\d+"/);
+});
+
+test('a heavily scaled estimate adds a note', async () => {
+  const items = analyze(await loadSampleCapture());
+  const item = items.find((i) => i.tokens);
+  const state = { ...baseState, tab: 'request' };
+  const original = item.tokens;
+  try {
+    item.tokens = { ...original, scale: 1.1 };
+    assert.doesNotMatch(renderDetail(item, state), /scaled a lot/);
+    item.tokens = { ...original, scale: 3 };
+    assert.match(renderDetail(item, state), /scaled a lot/);
+  } finally {
+    item.tokens = original;
+  }
+});
+
+test('the Request tab has no token labels without a breakdown', async () => {
+  const items = analyze(await loadSampleCapture());
+  const item = items.find((i) => i.tokens);
+  const original = item.tokens;
+  item.tokens = null;
+  const html = renderDetail(item, { ...baseState, tab: 'request' });
+  item.tokens = original;
+  assert.doesNotMatch(html, /tok-est/);
+});
