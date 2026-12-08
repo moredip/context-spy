@@ -53,15 +53,22 @@ nothing to install.
 
 3. Use Claude Code as usual. To see the captured traffic, open
    [http://localhost:8788](http://localhost:8788). To see new requests, click
-   **Refresh**.
+   **Refresh**. session-xray records every exchange to disk, so you can look
+   at it again after you stop session-xray. For details, see [Recorded
+   sessions](#recorded-sessions).
 
 ### Read the traffic
 
-The list on the left shows every request, newest first. Requests that belong
-to the same conversation are labeled, for example "Conversation A · request
-3". Requests that aren't conversation turns are labeled as side calls, such
-as title generation and prompt suggestions. To hide them, select
-**Conversations only**.
+The column on the left lists your recorded sessions, newest activity first.
+Each row shows the session's first prompt, the time of its last activity, and
+its number of exchanges. Click a session to see its exchanges in the request
+list next to it.
+
+The request list shows every request in the selected session, newest first.
+Requests that belong to the same conversation are labeled, for example
+"Conversation A · request 3". Requests that aren't conversation turns are
+labeled as side calls, such as title generation and prompt suggestions. To
+hide them, select **Conversations only**.
 
 Click a conversation request to open its **What's new** tab. It shows that
 Claude Code resends the whole conversation on every request, which parts are
@@ -113,18 +120,53 @@ To jump to a part of the context, click it on the minimap. If that part isn't
 on the current tab, the minimap switches to the **Request** tab, or shows
 earlier messages on **What's new**. The minimap is hidden on narrow screens.
 
-### Save and load captures
+### Recorded sessions
 
-Captures are kept in memory until you save them. To keep a session after you
-stop session-xray, click **Save capture**. session-xray writes the capture to
-`~/.session-xray/captures/` as a JSON file that only you can read.
+session-xray records every exchange. There's no setting to turn it on and
+nothing to save. When an exchange finishes, session-xray writes it to
+`~/.session-xray/sessions/<session-id>/`, one JSON file per exchange. The file
+name is `<start time>_<api id>.json`. To use another location, set
+`XRAY_SESSIONS_DIR`.
 
-To view a saved capture, click **Load capture…** and pick it from the list,
-or click **Choose file…** to open a capture file from anywhere on disk. To
-return to the live capture, click **Back to live**.
+`<session-id>` is Claude Code's own session ID. It's the same ID that names
+the transcripts in `~/.claude/projects/`. Exchanges that don't belong to a
+session, such as the connectivity check that Claude Code makes at startup, go
+in `_no-session/`.
 
-Captures contain your prompts, code, and file contents, so read a capture
-before you share it. Auth headers are never stored or shown.
+If you resume a session with `claude --continue`, the new exchanges go in the
+same directory, so the session appears as one session in the UI, even when it
+spans several runs of session-xray.
+
+In the UI, click **Refresh** to reload the session list and the selected
+session. To keep the selection when you reload the page, session-xray puts the
+session ID in the URL, as `?session=<id>`.
+
+#### Privacy
+
+The files contain your prompts, code, and file contents. session-xray creates
+the directories with mode `0700` and the files with mode `0600`, so only you
+can read them. Read a session before you share it. Auth headers are never
+stored or shown.
+
+#### Disk space
+
+session-xray never deletes anything that it recorded. Every request resends
+the whole conversation, so the directory grows fast. A sample session with 11
+exchanges took 3.3 MB. To free space, delete session directories yourself.
+
+#### Limits
+
+- An exchange that's still in progress when you stop session-xray is lost.
+- If a write fails, for example because the disk is full, session-xray logs
+  the error and keeps proxying. Claude Code isn't affected.
+
+#### Captures from earlier versions
+
+Earlier versions had **Save capture**, **Load capture…**, and **Choose
+file…** buttons. They're gone. Files that you saved to
+`~/.session-xray/captures/` are still there, but the UI can't open them.
+
+### Calls that Claude Code skips
 
 Through session-xray, Claude Code skips a few calls that it makes only to
 Anthropic's own API address, such as fetching managed settings and
@@ -139,7 +181,7 @@ session-xray](docs/base-url-differences.md).
 | `XRAY_PROXY_PORT` | `8787` | Port for the proxy. |
 | `XRAY_UI_PORT` | `8788` | Port for the web UI. |
 | `XRAY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
-| `XRAY_CAPTURE_DIR` | `~/.session-xray/captures` | Where saved captures go. |
+| `XRAY_SESSIONS_DIR` | `~/.session-xray/sessions` | Where session-xray records sessions. |
 
 Both servers listen on `127.0.0.1` only. Claude Code sends your credentials
 to the proxy over plain HTTP, so the proxy must not be reachable from other
@@ -154,6 +196,6 @@ npm test
 ## Status
 
 This project is in early development. v0.1, described in
-[`docs/ROADMAP.md`](docs/ROADMAP.md), makes the traffic readable and lets you
-save captures. For what Claude Code's traffic looks like, see
+[`docs/ROADMAP.md`](docs/ROADMAP.md), makes the traffic readable and records
+every session to disk. For what Claude Code's traffic looks like, see
 [`docs/traffic-notes.md`](docs/traffic-notes.md).

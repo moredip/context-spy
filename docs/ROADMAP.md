@@ -108,12 +108,31 @@ Ideas that aren't scheduled for a version yet.
 
 ### Save captures automatically
 
-Today, captures stay in memory until you click **Save capture**, and you open
-them again with **Load capture…**. Instead, session-xray could write each
-exchange to a known location, such as `~/.session-xray/`, as it's captured.
-A session would then survive a restart without you managing files.
+**Status:** Done.
 
-Keep the storage simple: a SQLite database, or one flat file per exchange.
+session-xray now writes every exchange to `~/.session-xray/sessions/` as it
+finishes, in a directory for its Claude Code session. For details, see
+[Recorded sessions](../README.md#recorded-sessions).
+
+### Summarize sessions in an index file
+
+The session list reads at least one exchange file for each session to find
+its first prompt, so it gets slower as sessions pile up. Instead,
+session-xray could keep an `index.json` with a summary of each session. The
+file holds only derived data, so session-xray can rebuild it from the
+exchange files when it's missing or out of date.
+
+### Compress recorded exchanges
+
+Every request resends the whole conversation, so recorded sessions grow fast.
+If disk use becomes a problem, session-xray could compress each exchange
+file with `zlib`. The format version lets the reader handle both kinds.
+
+### Import old capture files
+
+Files that you saved with the old **Save capture** button are still in
+`~/.session-xray/captures/`, but the UI can't open them. A one-time import
+into the sessions directory is possible if they turn out to matter.
 
 ### Link the message strip to the blocks
 
