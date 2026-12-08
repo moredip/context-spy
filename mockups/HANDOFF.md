@@ -10,7 +10,7 @@ context, sessions, compaction, and subagents.
 Read these first:
 
 - `README.md`: what the project is and why it exists.
-- `ROADMAP.md`: the scope of v0 and v0.1. The mockups should match it.
+- `docs/ROADMAP.md`: the scope of v0 and v0.1. The mockups should match it.
 
 No application code exists yet. The repo has only the README, the roadmap, and
 this directory.

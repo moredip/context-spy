@@ -58,6 +58,12 @@ nothing to install.
 Captures are kept in memory only, so they're lost when you stop session-xray.
 Auth headers are never stored or shown.
 
+Through session-xray, Claude Code skips a few calls that it makes only to
+Anthropic's own API address, such as fetching managed settings and
+organization policy. The conversation traffic is unaffected. For details, see
+[How Claude Code behaves differently through
+session-xray](docs/base-url-differences.md).
+
 ### Configuration
 
 | Environment variable | Default | Purpose |
@@ -79,4 +85,4 @@ npm test
 ## Status
 
 This project is in early development. v0, the steel thread described in
-[`ROADMAP.md`](ROADMAP.md), shows raw traffic without interpreting it.
+[`docs/ROADMAP.md`](docs/ROADMAP.md), shows raw traffic without interpreting it.

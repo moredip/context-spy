@@ -70,6 +70,11 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
   context, and a chart of context size over time.
 - Cost estimates.
 - Live updates in the UI.
+- Transparent mode: an optional `HTTPS_PROXY` mode with a restricted local
+  certificate authority, so that Claude Code behaves exactly as it does
+  without session-xray. See
+  [How Claude Code behaves differently through
+  session-xray](base-url-differences.md).
 
 ### Open questions
 

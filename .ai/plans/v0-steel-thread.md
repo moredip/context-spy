@@ -1,6 +1,6 @@
 # Plan: v0 steel thread
 
-This plan covers v0 from `ROADMAP.md`: the smallest end-to-end path from
+This plan covers v0 from `docs/ROADMAP.md`: the smallest end-to-end path from
 Claude Code, through a local proxy, to raw traffic you can read in a browser.
 
 ## Goal
@@ -205,7 +205,7 @@ test/ui.test.js     UI server tests against a seeded store.
 9. **Test with real Claude Code.** See "Manual verification."
 10. **Update the docs.** Replace "Setup and usage instructions will follow" in
     `README.md` with the three-step usage from "How it works", including the
-    real commands and both ports. In `ROADMAP.md`, change "A web UI on the
+    real commands and both ports. In `docs/ROADMAP.md`, change "A web UI on the
     same server" to say that the UI runs on its own port.
 
 ## Testing
