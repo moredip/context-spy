@@ -457,7 +457,8 @@ details > summary { cursor: pointer; user-select: none; }
 .toolsdef summary::-webkit-details-marker { display: none; }
 .toolsdef summary::before { content: "▸"; color: var(--faint); font-size: 11px; }
 .toolsdef details[open] summary::before { content: "▾"; }
-.toolsdef .tname { font-family: var(--mono); font-weight: 650; min-width: 80px; }
+.toolsdef .tname { font-family: var(--mono); font-weight: 650; min-width: 80px; flex: none; }
+.toolsdef summary .tok-est { flex: none; }
 .toolsdef .tdesc { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .toolsdef .tbody { padding: 2px 12px 12px 32px; }
 .toolsdef .tbody .full { white-space: pre-wrap; font-size: 13px; margin: 0 0 10px; }
