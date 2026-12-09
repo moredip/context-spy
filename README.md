@@ -53,8 +53,9 @@ nothing to install.
 
 3. Use Claude Code as usual. To see the captured traffic, open
    [http://localhost:8788](http://localhost:8788). To see new requests, click
-   **Refresh**. session-xray records every exchange to disk, so you can look
-   at it again after you stop session-xray. For details, see [Recorded
+   the refresh icon next to "session-xray" at the top of the page.
+   session-xray records every exchange to disk, so you can look at it again
+   after you stop session-xray. For details, see [Recorded
    sessions](#recorded-sessions).
 
 ### Read the traffic
@@ -143,9 +144,10 @@ If you resume a session with `claude --continue`, the new exchanges go in the
 same directory, so the session appears as one session in the UI, even when it
 spans several runs of session-xray.
 
-In the UI, click **Refresh** to reload the session list and the selected
-session. To keep the selection when you reload the page, session-xray puts the
-session ID in the URL, as `?session=<id>`.
+In the UI, click the refresh icon next to "session-xray" at the top of the
+page to reload the session list and the selected session. To keep the
+selection when you reload the page, session-xray puts the session ID in the
+URL, as `?session=<id>`.
 
 #### Privacy
 

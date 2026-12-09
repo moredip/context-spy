@@ -9,10 +9,13 @@
 <body>
 <div class="app">
   <header class="topbar">
-    <div class="brand">session-xray<span>v0.1</span></div>
+    <div class="brand">session-xray</div>
+    <button class="icon-btn" id="refresh-btn" title="Refresh" aria-label="Refresh">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/>
+      </svg>
+    </button>
     <div id="source" class="source"></div>
-    <div class="spacer"></div>
-    <button class="btn" id="refresh-btn" title="Reload the sessions and the selected session">Refresh</button>
   </header>
   <div class="main">
     <nav class="sessions" id="sessions" aria-label="Sessions"></nav>

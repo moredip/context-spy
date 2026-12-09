@@ -115,7 +115,6 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 }
 
 .brand { font-weight: 650; letter-spacing: -0.01em; }
-.brand span { color: var(--muted); font-weight: 450; margin-left: 4px; }
 
 .source {
   display: inline-flex;
@@ -129,8 +128,6 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 }
 .source .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--new); }
 
-.topbar .spacer { flex: 1; }
-
 .btn {
   border: 1px solid var(--border);
   background: var(--panel);
@@ -141,6 +138,20 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 }
 .btn:hover { background: var(--panel-2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-btn:hover { background: var(--panel-2); border-color: var(--faint); }
 
 .main {
   display: grid;
@@ -600,7 +611,6 @@ a.go { color: var(--accent); cursor: pointer; }
 .tool-run > .tool { margin-top: 6px; }
 .other-block pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 
-.topbar .btn[disabled] { opacity: 0.5; cursor: default; }
 
 /* ---------- Context minimap ---------- */
 
