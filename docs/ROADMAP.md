@@ -168,3 +168,21 @@ The UI has a lot of explanatory text, such as long labels, tooltips, and
 paragraphs that describe what a view shows. Much of it repeats what the
 layout already makes clear. Go through each view, remove text that doesn't
 earn its place, and shorten the rest.
+
+### Time the session API with Server-Timing
+
+When a session is slow to open, it isn't clear where the time goes. The
+session API could send a `Server-Timing` header that breaks the request into
+steps: reading the exchange files, merging the in-progress exchanges,
+sorting, and serializing the JSON. Chrome DevTools shows these steps in the
+request's **Timing** tab. To separate disk time from parse time,
+`sessions.read()` would need to take an optional object that collects
+timings. The header only covers the server, so measuring the browser's work
+would also need `performance.mark` calls in `app.js`.
+
+### Show how sessions relate
+
+Some sessions are related to others. A subagent runs its own conversation
+for a parent session, and a resumed session continues an earlier one. The UI
+shows each session on its own. Instead, show how sessions relate, and let you
+move between them, for example from a subagent to its parent and back.
