@@ -152,3 +152,19 @@ which is in the deferred list for v0.1.
 The detail pane has separate tabs for the request and the response. Instead,
 show the response at the bottom of the request section, so you can read what
 the model was given and what it said back in one place.
+
+### Rethink how you move from the session list to a session
+
+The UI shows three columns side by side: sessions, the selected session's
+exchanges, and the detail pane. Once you pick a session and start reading
+its exchanges, the session column takes up space without helping. Instead,
+treat the session list and a single session as separate views. Picking a
+session opens it full width, and a back link or breadcrumb returns you to
+the list.
+
+### Cut the wordy text in the UI
+
+The UI has a lot of explanatory text, such as long labels, tooltips, and
+paragraphs that describe what a view shows. Much of it repeats what the
+layout already makes clear. Go through each view, remove text that doesn't
+earn its place, and shorten the rest.
