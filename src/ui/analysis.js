@@ -271,7 +271,9 @@ function extendHash([a, b], id) {
 // Converts a capture into a list of analyzed items, oldest first. Each item
 // has the original exchange, the decoded request and response, and its
 // classification. Main-conversation items also have:
-// - conv: the conversation, { name, items }.
+// - conv: the conversation, { name, items, count }. `count` is how many
+//   conversations the capture has. It's usually 1, but a subagent or a
+//   compaction starts a new one.
 // - turn: the item's position in the conversation, counting from 1.
 // - prev: the earlier request this one continues, or null.
 // - next: the first later request that continues this one, or null.
@@ -388,6 +390,7 @@ export function analyze(capture) {
     for (const hash of hashes) anyByPrefix.set(hash, item);
     if (hashes.length) fullByPrefix.set(hashes[hashes.length - 1], item);
   }
+  for (const conv of conversations) conv.count = conversations.length;
   for (const item of items) {
     if (item.cls.kind !== 'other') item.tokens = contextBreakdown(item);
   }

@@ -66,10 +66,12 @@ its number of exchanges. Click a session to see its exchanges in the request
 list next to it.
 
 The request list shows every request in the selected session, newest first.
-Requests that belong to the same conversation are labeled, for example
-"Conversation A · request 3". Requests that aren't conversation turns are
-labeled as side calls, such as title generation and prompt suggestions. To
-hide them, select **Conversations only**.
+Conversation requests are numbered, for example "Request 3". A session
+usually has one conversation, but a subagent or a compaction starts a new
+one. When a session has more than one, each request also names its
+conversation, for example "Conversation B · request 3". Requests that aren't
+conversation turns are labeled as side calls, such as title generation and
+prompt suggestions. To hide them, select **Conversations only**.
 
 Click a conversation request to open its **Summary** tab. It shows that
 Claude Code resends the whole conversation on every request, which parts are

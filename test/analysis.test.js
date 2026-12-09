@@ -156,6 +156,7 @@ test('analyze classifies and groups the sample capture', async () => {
   assert.equal(r1.conv, r3.conv);
   assert.deepEqual(r1.conv.items, [r1, r2, r3]);
   assert.deepEqual([r1.turn, r2.turn, r3.turn], [1, 2, 3]);
+  assert.equal(r1.conv.count, 1);
 
   // Request 2 resends request 1's two messages and adds the tool call and
   // its result. Request 3 continues from request 2, not from the prompt
@@ -190,6 +191,7 @@ test('analyze keeps sessions apart even when their messages match', () => {
     ],
   });
   assert.notEqual(items[0].conv, items[1].conv);
+  assert.deepEqual(items.map((it) => it.conv.count), [2, 2]);
 });
 
 test('analyze counts messages that changed since the previous request', () => {

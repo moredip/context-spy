@@ -30,7 +30,9 @@ test('every tab of every sample exchange renders', async () => {
 test('the Summary tab explains what was resent', async () => {
   const items = analyze(await loadSampleCapture());
   const html = renderDetail(items[6], { ...baseState, tab: 'summary' });
-  assert.match(html, /Conversation A · request 3/);
+  // The sample has one conversation, so it isn't named.
+  assert.match(html, /<h2>#7 · Request 3<\/h2>/);
+  assert.doesNotMatch(html, /Conversation A/);
   assert.match(html, /resends <b>the whole conversation<\/b>: 6 messages\. Only <b>2<\/b> are new since <a class="go" data-go="k5">#5<\/a>/);
   assert.match(html, /The response to <a class="go" data-go="k5">#5<\/a>, sent back as history/);
   assert.match(html, /Messages 1–4 are the same as in #5/);
@@ -56,11 +58,29 @@ test('cacheBar splits input tokens by what the prompt cache did', () => {
   assert.equal(cacheBar(usage(0, 0, 0)), '');
 });
 
+test('conversations are named only when a session has more than one', () => {
+  const request = (messages) => JSON.stringify({ tools: [{ name: 'Read' }], messages });
+  const m = (text) => ({ role: 'user', content: text });
+  // The second request shares no messages with the first, as when a
+  // subagent starts.
+  const items = analyze(
+    withKeys({
+      exchanges: [
+        { id: 1, method: 'POST', path: '/v1/messages', requestBody: request([m('main')]) },
+        { id: 2, method: 'POST', path: '/v1/messages', requestBody: request([m('subagent')]) },
+      ],
+    }),
+  );
+  // The list is newest first.
+  assert.match(renderList(items, baseState), /Conversation B · request 1[\s\S]*Conversation A · request 1/);
+  assert.match(renderDetail(items[1], { ...baseState, tab: 'summary' }), /first request in conversation B\./);
+});
+
 test('side calls explain why they are not part of the conversation', async () => {
   const items = analyze(await loadSampleCapture());
   const suggestion = renderDetail(items[5], { ...baseState, tab: 'request' });
   assert.match(suggestion, /Side call: Prompt suggestion/);
-  assert.match(suggestion, /resends conversation A as of <a class="go" data-go="k5">#5<\/a>/);
+  assert.match(suggestion, /resends the conversation as of <a class="go" data-go="k5">#5<\/a>/);
   const quota = renderDetail(items[1], { ...baseState, tab: 'response' });
   assert.match(quota, /rate_limit_error/);
   const aborted = renderDetail(items[7], { ...baseState, tab: 'response' });

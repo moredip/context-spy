@@ -39,8 +39,15 @@ const KIND_TITLE = {
   s: 'System message from Claude Code',
 };
 
+// A session usually has one conversation, so it's only named when there are
+// several, for example when a subagent starts its own.
 function convLabel(item) {
-  return `Conversation ${esc(item.conv.name)} · request ${item.turn}`;
+  return item.conv.count > 1 ? `Conversation ${esc(item.conv.name)} · request ${item.turn}` : `Request ${item.turn}`;
+}
+
+// "conversation B", or "the conversation" when it's the only one.
+function convRef(conv) {
+  return conv.count > 1 ? `conversation ${esc(conv.name)}` : 'the conversation';
 }
 
 function toolNameFor(id, item) {
@@ -530,7 +537,7 @@ export function renderDetail(item, state) {
   let explain = '';
   if (item.cls.kind !== 'main' && tab !== 'raw' && item.cls.explain) {
     const fork = item.forkOf
-      ? ` It resends conversation ${esc(item.forkOf.conv.name)} as of ${link(item.forkOf.ex.key, `#${item.forkOf.ex.id}`)}, plus what’s at the end.`
+      ? ` It resends ${convRef(item.forkOf.conv)} as of ${link(item.forkOf.ex.key, `#${item.forkOf.ex.id}`)}, plus what’s at the end.`
       : '';
     explain = `<div class="section callout"><b>Not part of the conversation.</b> ${esc(item.cls.explain)}${fork}</div>`;
   } else if (item.cls.kind === 'other') {
@@ -600,7 +607,7 @@ function viewSummary(item, state) {
 
   let lesson;
   if (!prev) {
-    lesson = `<p>This is the first request in conversation ${esc(item.conv.name)}. Everything is new: the system prompt, ${plural(toolCount, 'tool definition')}, and ${plural(n, 'message')}.</p>`;
+    lesson = `<p>This is the first request in ${convRef(item.conv)}. Everything is new: the system prompt, ${plural(toolCount, 'tool definition')}, and ${plural(n, 'message')}.</p>`;
   } else {
     lesson = `<p>This request resends <b>the whole conversation</b>: ${plural(n, 'message')}. Only <b>${newCount}</b> ${newCount === 1 ? 'is' : 'are'} new since ${link(prev.ex.key, `#${prev.ex.id}`)}.</p>`;
     if (item.changedCount) {
