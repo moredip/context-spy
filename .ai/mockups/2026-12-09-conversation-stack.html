@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>session-xray · conversation stack mockup</title>
+<!--
+  MOCKUP. A static, self-contained sketch of a conversation-first layout for
+  session-xray. All data is fake. Nothing here is wired to the real app.
+
+  Idea: instead of a time-sorted list of exchanges, show the whole
+  conversation as a vertical stack of blocks (like the minimap, but readable).
+  Click a block to open the exchange that produced it:
+  - A prompt or tool result opens the request that first sent it.
+  - An assistant reply opens the request whose response generated it.
+-->
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --panel-2: #f1f1ee; --border: #e2e1dc;
+  --text: #1d1d1b; --muted: #6b6a65; --faint: #a09f99;
+  --accent: #2f6fde; --accent-soft: #e6eefc;
+  --new: #1f8a4c; --new-soft: #e3f4ea; --new-border: #9fd6b5;
+  --user: #2f6fde; --assistant: #8a4fd0; --tool: #b7680f; --tool-soft: #fbf1e3;
+  --system: #0e7f86; --reminder-soft: #f1f1ee; --side: #8c8b85; --warn-soft: #fff6db;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151514; --panel: #1d1d1c; --panel-2: #252523; --border: #353532;
+    --text: #ecebe6; --muted: #a3a29c; --faint: #6f6e69;
+    --accent: #6b9cf5; --accent-soft: #1f2a3f;
+    --new: #5fcb8b; --new-soft: #17301f; --new-border: #2f6343;
+    --user: #6b9cf5; --assistant: #b88cf0; --tool: #e3a04f; --tool-soft: #2f2416;
+    --system: #4cc3c9; --reminder-soft: #252523; --side: #85847e; --warn-soft: #2e2915;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+button { font: inherit; color: inherit; }
+code, pre { font-family: var(--mono); font-size: 12.5px; }
+a.go { color: var(--accent); cursor: pointer; text-decoration: none; }
+a.go:hover { text-decoration: underline; }
+
+.app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.brand { font-weight: 650; letter-spacing: -0.01em; }
+.mock-chip { font: 600 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: #8a5a00; background: var(--warn-soft); border: 1px solid #e8d38f; padding: 4px 8px; border-radius: 4px; }
+.source { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 12.5px; }
+.source .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--new); }
+.main { display: grid; grid-template-columns: 220px 440px 1fr; min-height: 0; }
+
+/* Sessions */
+.sessions { border-right: 1px solid var(--border); overflow: auto; background: var(--panel); }
+.session-row { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); border-left: 3px solid transparent; background: none; padding: 10px 14px 10px 11px; cursor: pointer; }
+.session-row.selected { background: var(--accent-soft); border-left-color: var(--accent); }
+.session-prompt { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.session-meta { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+
+/* Conversation stack column */
+.stack-col { border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.stack-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.conv-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.conv-tab { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 4px 9px; cursor: pointer; font-size: 12.5px; text-align: left; }
+.conv-tab b { font-family: var(--mono); margin-right: 4px; }
+.conv-tab small { color: var(--muted); margin-left: 4px; }
+.conv-tab.active { background: var(--accent-soft); border-color: var(--accent); }
+.stack-tools { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; background: var(--panel); padding: 3px 10px; cursor: pointer; font-size: 12px; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button.on { background: var(--panel-2); color: var(--text); font-weight: 600; }
+.stack-body { position: relative; flex: 1; min-height: 0; display: flex; }
+.stack-scroll { overflow: auto; flex: 1; min-height: 0; position: relative; }
+
+/* Context minimap: one segment per block, height to scale with its tokens. */
+.cmap { flex: none; width: 30px; padding: 12px 0; position: relative; }
+.cmap.off { display: none; }
+.cmap-line { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.cmap-seg { flex: none; width: 3px; border-radius: 1.5px; background: var(--system); cursor: pointer; transition: width .12s, opacity .12s; }
+.cmap-seg.u { background: var(--user); } .cmap-seg.a { background: var(--assistant); }
+.cmap-seg.t, .cmap-seg.tools { background: var(--tool); }
+.cmap-seg.future { opacity: .25; }
+.cmap-seg.cur, .cmap-seg.hover, .cmap-seg:hover { width: 8px; border-radius: 3px; opacity: 1; }
+.cmap { cursor: pointer; }
+.cmap-tip { position: absolute; left: 38px; z-index: 5; max-width: 300px; white-space: nowrap; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; box-shadow: 0 6px 24px rgba(0,0,0,.14); font-size: 12px; pointer-events: none; }
+.cmap-tip[hidden] { display: none; }
+.cmap-tip .th { display: flex; gap: 6px; align-items: baseline; }
+.cmap-tip .th .role { font: 650 12px var(--mono); }
+.cmap-tip .th .sub { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmap-tip.u .role { color: var(--user); } .cmap-tip.a .role { color: var(--assistant); }
+.cmap-tip.t .role, .cmap-tip.tools .role { color: var(--tool); } .cmap-tip.sys .role { color: var(--system); }
+.cmap-view { position: absolute; left: 4px; right: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); pointer-events: none; }
+.zoom { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; overflow: visible; }
+.zoom .fan { fill: var(--new); opacity: .07; }
+.zoom line { stroke: var(--new); stroke-width: 1.5; stroke-dasharray: 5 4; stroke-linecap: round; }
+.stack { padding: 10px 12px 16px 0; position: relative; }
+.stack-foot { border-top: 1px solid var(--border); padding: 8px 12px; font-size: 12px; color: var(--muted); }
+.stack-foot .side-link { display: inline-block; margin: 2px 6px 0 0; border: 1px solid var(--border); border-radius: 4px; padding: 0 6px; cursor: pointer; background: var(--panel); color: var(--side); }
+.stack-foot .side-link.selected { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* Readable mode */
+.stack:not(.scale) { padding-left: 40px; }
+.row { cursor: pointer; }
+.row.gstart { margin-top: 12px; }
+.row:first-child { margin-top: 0; }
+.gutter { font: 11px/1.2 var(--mono); color: var(--faint); padding: 0 0 4px 2px; }
+.gutter:empty { display: none; }
+.gutter .req { margin-left: 6px; }
+.row.cur .gutter { color: var(--new); font-weight: 600; }
+.row:hover .gutter { color: var(--text); }
+.row:not(.gstart) .blk { margin-top: 4px; }
+.blk { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--system); border-radius: 6px; padding: 6px 10px 7px; min-width: 0; transition: opacity .12s; }
+.blk.u { border-left-color: var(--user); }
+.blk.a { border-left-color: var(--assistant); }
+.blk.t, .blk.tools { border-left-color: var(--tool); }
+.blk.sys { border-left-color: var(--system); }
+.row:hover .blk { border-color: var(--faint); border-left-color: inherit; }
+.row:hover .blk.u { border-left-color: var(--user); } .row:hover .blk.a { border-left-color: var(--assistant); }
+.row:hover .blk.t, .row:hover .blk.tools { border-left-color: var(--tool); } .row:hover .blk.sys { border-left-color: var(--system); }
+.row.cur .blk { box-shadow: 0 0 0 1.5px var(--new-border); background: linear-gradient(var(--new-soft), var(--new-soft)) top / 100% 3px no-repeat, var(--panel); }
+.row.future .blk { opacity: .38; }
+.row.future .gutter { opacity: .5; }
+.stack.scale .gutter:empty { display: block; }
+.stack.scale .gutter { border-right: 2px solid transparent; margin-right: 8px; }
+.stack.scale .row.cur .gutter { border-right-color: var(--new); }
+.blk-head { display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+.blk-head .role { font-weight: 650; font-family: var(--mono); }
+.blk.u .role { color: var(--user); } .blk.a .role { color: var(--assistant); }
+.blk.t .role, .blk.tools .role { color: var(--tool); } .blk.sys .role { color: var(--system); }
+.blk-head .sub { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blk-head .tok { margin-left: auto; font-family: var(--mono); color: var(--muted); font-size: 11px; white-space: nowrap; }
+.tag { font: 600 10px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .04em; padding: 0 5px; border-radius: 3px; white-space: nowrap; }
+.tag.new { color: var(--new); background: var(--new-soft); }
+.tag.resp { color: var(--assistant); background: color-mix(in srgb, var(--assistant) 14%, transparent); }
+.tag.link { color: var(--accent); background: var(--accent-soft); }
+.blk-preview { font-size: 12.5px; margin-top: 2px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.blk-preview code { font-size: 11.5px; }
+.blk-preview .tu { font-family: var(--mono); font-size: 11.5px; color: var(--assistant); }
+.blk-bar { height: 3px; margin-top: 6px; background: var(--panel-2); border-radius: 2px; overflow: hidden; }
+.blk-bar i { display: block; height: 100%; min-width: 2px; background: var(--faint); opacity: .7; }
+
+/* To-scale mode */
+.stack.scale { padding-left: 0; }
+.stack.scale .row { margin: 0; display: grid; grid-template-columns: 52px 1fr; }
+.stack.scale .gutter { padding: 0 8px 0 0; font-size: 10px; overflow: visible; white-space: nowrap; position: relative; }
+.stack.scale .gutter span { position: absolute; right: 8px; top: -1px; }
+.stack.scale .blk { border: 0; border-radius: 0; padding: 0 8px; margin: 0; overflow: hidden; color: #fff; background: var(--system); opacity: .55; box-shadow: inset 0 -1px 0 var(--panel); display: flex; align-items: center; font-size: 11px; }
+.stack.scale .blk.u { background: var(--user); } .stack.scale .blk.a { background: var(--assistant); }
+.stack.scale .blk.t, .stack.scale .blk.tools { background: var(--tool); }
+.stack.scale .row.cur .blk { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--text); background-image: none; }
+.stack.scale .row.future .blk { opacity: .16; }
+.stack.scale .row:hover .blk { opacity: 1; filter: brightness(1.1); }
+.stack.scale .blk .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); }
+.stack.scale .blk .lbl b { font-weight: 650; }
+.scale-wrap { position: relative; }
+.tick { position: absolute; left: 0; width: 52px; height: 0; pointer-events: none; }
+.tick::after { content: ""; position: absolute; right: 2px; width: 4px; border-top: 1px solid var(--faint); }
+.tick span { position: absolute; right: 9px; transform: translateY(-50%); font: 9px/1 var(--mono); color: var(--faint); }
+.cache-line { position: absolute; left: 52px; right: 12px; height: 0; border-top: 1.5px dashed var(--text); pointer-events: none; z-index: 2; }
+.cache-line span { position: absolute; right: 4px; bottom: 2px; font: 600 9.5px/1 var(--mono); background: var(--panel); color: var(--text); padding: 2px 4px; border-radius: 3px; }
+
+/* Detail pane */
+.detail { overflow: auto; min-width: 0; }
+.detail-inner { max-width: 880px; padding: 18px 24px 64px; }
+.detail-head { display: flex; gap: 12px; align-items: flex-start; }
+.detail-head h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
+.detail-head .meta { margin-top: 4px; color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.nav { margin-left: auto; display: flex; gap: 6px; white-space: nowrap; }
+.btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12.5px; }
+.btn:hover { background: var(--panel-2); }
+.btn[disabled] { opacity: .4; cursor: default; }
+.tabs { display: flex; gap: 2px; margin: 16px 0 18px; border-bottom: 1px solid var(--border); }
+.tab { border: 0; background: none; padding: 8px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); cursor: pointer; }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 550; }
+.lede { font-size: 15px; margin: 0 0 14px; }
+.callout { background: var(--panel-2); border-radius: 8px; padding: 10px 14px; font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+.callout b { color: var(--text); }
+.section { margin-bottom: 24px; }
+.section > h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+.cache-bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; gap: 1px; background: var(--border); }
+.cache-seg { min-width: 3px; }
+.cache-seg.read, .legend i.read { background: var(--new); }
+.cache-seg.write, .legend i.write { background: var(--accent); }
+.cache-seg.none, .legend i.none { background: var(--faint); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.legend b { color: var(--text); font-weight: 600; }
+.msg { background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--tool); border-radius: 8px; padding: 10px 14px; margin-bottom: 10px; }
+.msg.u { border-left-color: var(--user); } .msg.a { border-left-color: var(--assistant); } .msg.sys { border-left-color: var(--system); }
+.msg.is-new { box-shadow: 0 0 0 1px var(--new-border); background: linear-gradient(var(--new-soft), var(--new-soft)) top / 100% 3px no-repeat, var(--panel); }
+.msg.is-old { opacity: .72; }
+.msg-head { display: flex; align-items: baseline; gap: 4px 10px; margin-bottom: 6px; font-size: 12.5px; }
+.msg-head .role { font-weight: 650; font-family: var(--mono); font-size: 12px; }
+.msg.u .role { color: var(--user); } .msg.a .role { color: var(--assistant); } .msg.t .role, .msg.tools .role { color: var(--tool); } .msg.sys .role { color: var(--system); }
+.msg-head .idx { color: var(--faint); font-family: var(--mono); }
+.msg-head .origin { color: var(--muted); }
+.msg-head .tok { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.msg p { margin: 4px 0; white-space: pre-wrap; }
+pre.box { background: var(--panel-2); border-radius: 6px; padding: 8px 10px; margin: 6px 0 2px; overflow: auto; max-height: 260px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tool-name { font: 600 12px var(--mono); color: var(--tool); margin-top: 6px; }
+.msg.a .tool-name { color: var(--assistant); }
+details.reminder, details.thinking { background: var(--reminder-soft); border-radius: 6px; padding: 4px 10px; margin: 6px 0; font-size: 12.5px; color: var(--muted); }
+details summary { cursor: pointer; }
+.hist-line { display: flex; align-items: center; gap: 10px; border: 1px dashed var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.hist-line .tok { margin-left: auto; font-family: var(--mono); font-size: 11.5px; }
+.stop { font: 11.5px var(--mono); color: var(--muted); }
+pre.raw { background: var(--panel-2); border-radius: 8px; padding: 12px 14px; overflow: auto; font-size: 12px; }
+.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">session-xray</div>
+    <span class="mock-chip">Mockup · fake data</span>
+    <div class="source"><span class="dot"></span>Recording on <code>localhost:8787</code></div>
+  </header>
+  <div class="main">
+    <nav class="sessions" aria-label="Sessions">
+      <button class="session-row selected"><div class="session-prompt">Add a --port flag to the CLI so I can run the server on a different port…</div><div class="session-meta">14:04 · 19 exchanges</div></button>
+      <button class="session-row"><div class="session-prompt">Why is the cache hit rate so low on the second request?</div><div class="session-meta">Yesterday 16:40 · 34 exchanges</div></button>
+      <button class="session-row"><div class="session-prompt">Write tests for the SSE reassembly</div><div class="session-meta">Dec 7 · 12 exchanges</div></button>
+    </nav>
+    <section class="stack-col" aria-label="Conversation">
+      <div class="stack-head">
+        <div class="conv-tabs" id="conv-tabs"></div>
+        <div class="stack-tools">
+          <span>Click a block to see the request that added it.</span>
+          <span class="seg" id="mode"><button data-mode="read">Readable</button><button data-mode="scale">To scale</button></span>
+        </div>
+      </div>
+      <div class="stack-body">
+        <div class="cmap" id="cmap" aria-label="Context minimap"></div>
+        <div class="stack-scroll" id="stack-scroll"><div id="stack"></div></div>
+        <svg class="zoom" id="zoom" aria-hidden="true"></svg>
+        <div class="cmap-tip" id="cmap-tip" hidden></div>
+      </div>
+      <div class="stack-foot" id="stack-foot"></div>
+    </section>
+    <main class="detail" id="detail"></main>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Fake data
+// ---------------------------------------------------------------------------
+
+const MAIN_TOOLS = ['Task', 'Bash', 'Glob', 'Grep', 'Read', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'TodoWrite', 'BashOutput', 'KillShell', 'ExitPlanMode'];
+const EXPLORE_TOOLS = ['Bash', 'Glob', 'Grep', 'Read', 'WebFetch', 'WebSearch'];
+
+const CLAUDE_MD = `As you answer the user's questions, you can use the following context:
+# claudeMd
+Contents of /Users/dev/git/tinyserve/CLAUDE.md (project instructions):
+
+- Run \`npm test\` before you finish.
+- Keep dependencies at zero.
+# currentDate
+Today's date is 2026-12-09.`;
+
+const CLI_JS = `#!/usr/bin/env node
+import { startServer } from './server.js';
+
+function parseArgs(argv) {
+  const opts = { verbose: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--verbose' || arg === '-v') opts.verbose = true;
+    else if (arg === '--help' || arg === '-h') opts.help = true;
+    else throw new Error(\`Unknown option: \${arg}\`);
+  }
+  return opts;
+}
+
+const args = process.argv.slice(2);
+const opts = parseArgs(args);
+if (opts.help) {
+  console.log('Usage: tinyserve [--verbose]');
+  process.exit(0);
+}
+await startServer(opts);
+…`;
+
+const CONVS = {
+  A: {
+    name: 'A',
+    label: 'Main',
+    blocks: [
+      { kind: 'tools', ex: 3, tokens: 14820, names: MAIN_TOOLS },
+      { kind: 'sys', ex: 3, tokens: 3140, text: 'You are Claude Code, Anthropic’s official CLI for Claude.\n\nYou are an interactive CLI tool that helps users with software engineering tasks. Use the instructions below and the tools available to you to assist the user.\n\nIMPORTANT: Assist with defensive security tasks only…\n\n# Tone and style\nYou should be concise, direct, and to the point…' },
+      { kind: 'u', ex: 3, tokens: 1910, parts: [
+        { type: 'reminder', text: CLAUDE_MD },
+        { type: 'text', text: 'Add a --port flag to the CLI so I can run the server on a different port. Update the README too.' },
+      ] },
+      { kind: 'a', ex: 3, tokens: 64, parts: [
+        { type: 'text', text: 'I’ll start by finding where the CLI parses its arguments.' },
+        { type: 'tool_use', name: 'Grep', input: { pattern: 'process.argv', path: 'src', output_mode: 'content', '-n': true } },
+      ] },
+      { kind: 't', ex: 4, tokens: 82, parts: [{ type: 'tool_result', name: 'Grep', text: 'src/cli.js:17:const args = process.argv.slice(2);' }] },
+      { kind: 'a', ex: 4, tokens: 41, parts: [{ type: 'tool_use', name: 'Read', input: { file_path: '/Users/dev/git/tinyserve/src/cli.js' } }] },
+      { kind: 't', ex: 5, tokens: 1420, parts: [{ type: 'tool_result', name: 'Read', text: CLI_JS }] },
+      { kind: 'a', ex: 5, tokens: 128, parts: [
+        { type: 'text', text: 'The CLI uses a small hand-rolled parser. Before I change it, I’ll find every place the server decides which port to use.' },
+        { type: 'tool_use', name: 'Task', opens: 'B', input: { subagent_type: 'Explore', description: 'Find where the port is set', prompt: 'Find every place in this repo where the HTTP server port is defined, defaulted, or read (code, tests, docs). Report file:line for each, and say which one is the source of truth.' } },
+      ] },
+      { kind: 't', ex: 9, tokens: 436, parts: [{ type: 'tool_result', name: 'Task', text: 'The port is set in three places:\n\n1. src/server.js:8 — `const PORT = 8787;` (source of truth; startServer() ignores its options for the port)\n2. test/server.test.js:21 — asserts the server listens on 8787\n3. README.md:34 — documents http://localhost:8787\n\nNothing reads an environment variable or a CLI option for the port today.' }] },
+      { kind: 'a', ex: 9, tokens: 312, parts: [
+        { type: 'text', text: 'The port is hard-coded in server.js. I’ll add the flag to the parser first.' },
+        { type: 'tool_use', name: 'Edit', input: { file_path: '/Users/dev/git/tinyserve/src/cli.js', old_string: "    else if (arg === '--help' || arg === '-h') opts.help = true;", new_string: "    else if (arg === '--help' || arg === '-h') opts.help = true;\n    else if (arg === '--port' || arg === '-p') opts.port = Number(argv[++i]);" } },
+      ] },
+      { kind: 't', ex: 10, tokens: 264, parts: [{ type: 'tool_result', name: 'Edit', text: 'The file /Users/dev/git/tinyserve/src/cli.js has been updated. Here’s the result of running `cat -n` on a snippet of the edited file:\n     8→    else if (arg === \'--help\' || arg === \'-h\') opts.help = true;\n     9→    else if (arg === \'--port\' || arg === \'-p\') opts.port = Number(argv[++i]);' }] },
+      { kind: 'a', ex: 10, tokens: 186, parts: [{ type: 'tool_use', name: 'Edit', input: { file_path: '/Users/dev/git/tinyserve/src/server.js', old_string: 'export async function startServer(opts) {\n  const server = http.createServer(handler);\n  server.listen(PORT);', new_string: 'export async function startServer(opts) {\n  const server = http.createServer(handler);\n  server.listen(opts.port);' } }] },
+      { kind: 't', ex: 11, tokens: 152, parts: [{ type: 'tool_result', name: 'Edit', text: 'The file /Users/dev/git/tinyserve/src/server.js has been updated.' }] },
+      { kind: 'a', ex: 11, tokens: 52, parts: [
+        { type: 'text', text: 'Now I’ll run the tests.' },
+        { type: 'tool_use', name: 'Bash', input: { command: 'npm test', description: 'Run the test suite' } },
+      ] },
+      { kind: 't', ex: 12, tokens: 2310, parts: [{ type: 'tool_result', name: 'Bash', text: '> tinyserve@0.3.0 test\n> node --test\n\n▶ server\n  ✔ responds to GET / (12.4ms)\n  ✖ listens on the default port (3.1ms)\n    AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n    undefined !== 8787\n\n        at TestContext.<anonymous> (test/server.test.js:21:12)\n  ✔ returns 404 for unknown paths (2.2ms)\n…\nℹ tests 42\nℹ pass 41\nℹ fail 1' }] },
+      { kind: 'a', ex: 12, tokens: 224, parts: [
+        { type: 'thinking', text: 'The test calls startServer({}) with no port. My edit made listen(undefined), which picks a random port. Keep 8787 as the default.' },
+        { type: 'text', text: 'One test fails: when no port is given, the server should still default to 8787. I’ll keep the default.' },
+        { type: 'tool_use', name: 'Edit', input: { file_path: '/Users/dev/git/tinyserve/src/server.js', old_string: '  server.listen(opts.port);', new_string: '  server.listen(opts.port ?? PORT);' } },
+      ] },
+      { kind: 't', ex: 13, tokens: 146, parts: [{ type: 'tool_result', name: 'Edit', text: 'The file /Users/dev/git/tinyserve/src/server.js has been updated.' }] },
+      { kind: 'a', ex: 13, tokens: 40, parts: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test', description: 'Run the test suite' } }] },
+      { kind: 't', ex: 14, tokens: 612, parts: [{ type: 'tool_result', name: 'Bash', text: '> tinyserve@0.3.0 test\n> node --test\n…\nℹ tests 42\nℹ pass 42\nℹ fail 0' }] },
+      { kind: 'a', ex: 14, tokens: 258, parts: [
+        { type: 'text', text: 'All tests pass. Now the README.' },
+        { type: 'tool_use', name: 'Edit', input: { file_path: '/Users/dev/git/tinyserve/README.md', old_string: 'Open http://localhost:8787.', new_string: 'Open http://localhost:8787. To use another port, pass `--port`:\n\n```sh\ntinyserve --port 3000\n```' } },
+      ] },
+      { kind: 't', ex: 15, tokens: 178, parts: [{ type: 'tool_result', name: 'Edit', text: 'The file /Users/dev/git/tinyserve/README.md has been updated.' }] },
+      { kind: 'a', ex: 15, tokens: 142, parts: [{ type: 'text', text: 'Done. I added `--port` (and `-p`) to the CLI, passed it through to `startServer`, kept 8787 as the default, and documented the flag in the README. All 42 tests pass.' }] },
+      { kind: 'u', ex: 17, tokens: 96, parts: [
+        { type: 'reminder', text: 'The user opened the file README.md in the IDE.' },
+        { type: 'text', text: 'Can you also make it read PORT from the environment?' },
+      ] },
+      { kind: 'a', ex: 17, tokens: 204, parts: [
+        { type: 'text', text: 'Sure. The flag will win over the environment variable.' },
+        { type: 'tool_use', name: 'Edit', input: { file_path: '/Users/dev/git/tinyserve/src/server.js', old_string: '  server.listen(opts.port ?? PORT);', new_string: '  server.listen(opts.port ?? (Number(process.env.PORT) || PORT));' } },
+      ] },
+      { kind: 't', ex: 18, tokens: 148, parts: [{ type: 'tool_result', name: 'Edit', text: 'The file /Users/dev/git/tinyserve/src/server.js has been updated.' }] },
+      { kind: 'a', ex: 18, tokens: 40, parts: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test', description: 'Run the test suite' } }] },
+      { kind: 't', ex: 19, tokens: 604, parts: [{ type: 'tool_result', name: 'Bash', text: '> tinyserve@0.3.0 test\n> node --test\n…\nℹ tests 42\nℹ pass 42\nℹ fail 0' }] },
+      { kind: 'a', ex: 19, tokens: 88, parts: [{ type: 'text', text: 'Done. `PORT=3000 tinyserve` now works, and `--port` still takes priority. Tests pass.' }] },
+    ],
+  },
+  B: {
+    name: 'B',
+    label: 'Subagent · Explore',
+    blocks: [
+      { kind: 'tools', ex: 6, tokens: 5240, names: EXPLORE_TOOLS },
+      { kind: 'sys', ex: 6, tokens: 1830, text: 'You are a file search specialist for Claude Code. You excel at thoroughly navigating and exploring codebases.\n\nYou are in READ-ONLY mode…' },
+      { kind: 'u', ex: 6, tokens: 112, from: { conv: 'A', ex: 5 }, parts: [{ type: 'text', text: 'Find every place in this repo where the HTTP server port is defined, defaulted, or read (code, tests, docs). Report file:line for each, and say which one is the source of truth.' }] },
+      { kind: 'a', ex: 6, tokens: 48, parts: [{ type: 'tool_use', name: 'Grep', input: { pattern: '8787|port', '-i': true, output_mode: 'content', '-n': true } }] },
+      { kind: 't', ex: 7, tokens: 704, parts: [{ type: 'tool_result', name: 'Grep', text: 'src/server.js:8:const PORT = 8787;\nsrc/server.js:31:  server.listen(PORT);\ntest/server.test.js:21:  assert.equal(server.address().port, 8787);\nREADME.md:34:Open http://localhost:8787.\n…' }] },
+      { kind: 'a', ex: 7, tokens: 40, parts: [{ type: 'tool_use', name: 'Read', input: { file_path: '/Users/dev/git/tinyserve/src/server.js' } }] },
+      { kind: 't', ex: 8, tokens: 1610, parts: [{ type: 'tool_result', name: 'Read', text: "import http from 'node:http';\nimport { handler } from './handler.js';\n\nconst PORT = 8787;\n…\nexport async function startServer(opts) {\n  const server = http.createServer(handler);\n  server.listen(PORT);\n…" }] },
+      { kind: 'a', ex: 8, tokens: 418, parts: [{ type: 'text', text: 'The port is set in three places:\n\n1. src/server.js:8 — `const PORT = 8787;` (source of truth; startServer() ignores its options for the port)\n2. test/server.test.js:21 — asserts the server listens on 8787\n3. README.md:34 — documents http://localhost:8787\n\nNothing reads an environment variable or a CLI option for the port today.' }] },
+    ],
+  },
+};
+
+// Every captured exchange, in the order it happened.
+const EXCHANGES = [
+  { id: 1, side: true, label: 'Quota check', model: 'claude-haiku-5-5', time: '14:02:07.412', dur: 0.4, explain: 'A one-token request. Claude Code sends it to check that the account works and to read rate-limit information. It isn’t part of any conversation.' },
+  { id: 2, side: true, label: 'Title generation', model: 'claude-haiku-5-5', time: '14:02:09.103', dur: 0.9, explain: 'Claude Code asks a small, fast model for a short title for the session. Only your latest prompt is sent, not the conversation history.' },
+  { id: 3, conv: 'A', model: 'claude-opus-5-5', time: '14:02:09.880', dur: 3.1, stop: 'tool_use' },
+  { id: 4, conv: 'A', model: 'claude-opus-5-5', time: '14:02:13.204', dur: 1.8, stop: 'tool_use' },
+  { id: 5, conv: 'A', model: 'claude-opus-5-5', time: '14:02:15.311', dur: 4.2, stop: 'tool_use' },
+  { id: 6, conv: 'B', model: 'claude-haiku-5-5', time: '14:02:19.802', dur: 1.1, stop: 'tool_use' },
+  { id: 7, conv: 'B', model: 'claude-haiku-5-5', time: '14:02:21.240', dur: 0.9, stop: 'tool_use' },
+  { id: 8, conv: 'B', model: 'claude-haiku-5-5', time: '14:02:22.517', dur: 2.6, stop: 'end_turn' },
+  { id: 9, conv: 'A', model: 'claude-opus-5-5', time: '14:02:25.402', dur: 5.3, stop: 'tool_use' },
+  { id: 10, conv: 'A', model: 'claude-opus-5-5', time: '14:02:31.015', dur: 3.0, stop: 'tool_use' },
+  { id: 11, conv: 'A', model: 'claude-opus-5-5', time: '14:02:34.330', dur: 1.6, stop: 'tool_use' },
+  { id: 12, conv: 'A', model: 'claude-opus-5-5', time: '14:02:38.912', dur: 4.8, stop: 'tool_use' },
+  { id: 13, conv: 'A', model: 'claude-opus-5-5', time: '14:02:44.006', dur: 1.4, stop: 'tool_use' },
+  { id: 14, conv: 'A', model: 'claude-opus-5-5', time: '14:02:49.127', dur: 3.9, stop: 'tool_use' },
+  { id: 15, conv: 'A', model: 'claude-opus-5-5', time: '14:02:53.380', dur: 2.7, stop: 'end_turn' },
+  { id: 16, side: true, label: 'Prompt suggestion', forkOf: 15, model: 'claude-opus-5-5', time: '14:02:56.410', dur: 1.2, explain: 'Claude Code asks the model to guess what you might type next, and shows the guess as a suggestion in the prompt box. It resends the whole conversation plus one instruction, which lets it reuse the prompt cache. The answer is never added to the conversation.' },
+  { id: 17, conv: 'A', model: 'claude-opus-5-5', time: '14:04:02.733', dur: 3.3, stop: 'tool_use' },
+  { id: 18, conv: 'A', model: 'claude-opus-5-5', time: '14:04:06.390', dur: 1.5, stop: 'tool_use' },
+  { id: 19, conv: 'A', model: 'claude-opus-5-5', time: '14:04:11.802', dur: 2.2, stop: 'end_turn' },
+];
+
+// ---------------------------------------------------------------------------
+// Derived data
+// ---------------------------------------------------------------------------
+
+const exById = new Map(EXCHANGES.map((e) => [e.id, e]));
+
+for (const conv of Object.values(CONVS)) {
+  conv.exchanges = EXCHANGES.filter((e) => e.conv === conv.name);
+  conv.total = conv.blocks.reduce((s, b) => s + b.tokens, 0);
+  let msgIdx = 0;
+  for (const b of conv.blocks) if (b.kind !== 'tools' && b.kind !== 'sys') b.idx = msgIdx++;
+  let prevInput = 0;
+  conv.exchanges.forEach((e, i) => {
+    e.turn = i + 1;
+    e.first = conv.blocks.findIndex((b) => b.ex === e.id);
+    e.replyIdx = conv.blocks.findIndex((b) => b.ex === e.id && b.kind === 'a');
+    e.sent = conv.blocks.filter((b, j) => b.ex === e.id && j < e.replyIdx);
+    e.reply = conv.blocks[e.replyIdx];
+    // What the response's usage would say: the context is everything up to
+    // the reply. The previous request's context comes back from the cache.
+    const input = conv.blocks.slice(0, e.replyIdx).reduce((s, b) => s + b.tokens, 0);
+    const uncached = 3;
+    e.usage = { input, cacheRead: prevInput, cacheWrite: input - prevInput - uncached, uncached, output: e.reply.tokens };
+    prevInput = input;
+  });
+}
+
+const convCount = Object.keys(CONVS).length;
+const reqLabel = (e) => (convCount > 1 ? `Conversation ${e.conv} · request ${e.turn}` : `Request ${e.turn}`);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const inline = (s) => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>');
+function fmt(n) {
+  if (n < 1000) return String(n);
+  if (n < 10000) return `${(Math.round(n / 100) / 10).toFixed(1).replace(/\.0$/, '')}k`;
+  return `${Math.round(n / 1000)}k`;
+}
+const ROLE = { u: 'You', a: 'Assistant', t: 'Tool result', sys: 'System prompt', tools: 'Tools' };
+
+function toolBrief(tu) {
+  const i = tu.input ?? {};
+  const target = i.file_path ? i.file_path.split('/').slice(-2).join('/') : i.command ?? i.pattern ?? i.description ?? '';
+  return `${tu.name}${target ? ` ${target}` : ''}`;
+}
+
+function blockSub(b) {
+  if (b.kind === 'tools') return `${b.names.length} definitions`;
+  if (b.kind === 'sys') return '2 blocks';
+  if (b.kind === 't') return b.parts[0].name;
+  if (b.kind === 'a') {
+    const tu = b.parts.filter((p) => p.type === 'tool_use');
+    return tu.length ? `calls ${tu.map((t) => t.name).join(', ')}` : 'answer';
+  }
+  if (b.kind === 'u') return b.from ? `from conversation ${b.from.conv}` : 'prompt';
+  return '';
+}
+
+function blockPreview(b) {
+  if (b.kind === 'tools') return esc(b.names.join(', '));
+  if (b.kind === 'sys') return esc(b.text.split('\n')[0]);
+  if (b.kind === 't') return esc(b.parts[0].text.slice(0, 200));
+  if (b.kind === 'u') {
+    const text = b.parts.filter((p) => p.type === 'text').map((p) => p.text).join(' ');
+    const rem = b.parts.some((p) => p.type === 'reminder');
+    return `${inline(text)}${rem ? ' <span style="color:var(--faint)">+ system reminder</span>' : ''}`;
+  }
+  return b.parts
+    .filter((p) => p.type !== 'thinking')
+    .map((p) => (p.type === 'tool_use' ? `<span class="tu">⚙ ${esc(toolBrief(p))}</span>` : inline(p.text)))
+    .join(' ');
+}
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+const state = { conv: 'A', selected: 12, mode: 'read', tab: 'summary' };
+
+const $stack = document.getElementById('stack');
+const $scroll = document.getElementById('stack-scroll');
+const $detail = document.getElementById('detail');
+
+// ---------------------------------------------------------------------------
+// Conversation stack
+// ---------------------------------------------------------------------------
+
+function blockState(b, i, sel) {
+  if (!sel || sel.conv !== state.conv) return '';
+  if (b.ex === sel.id) return 'cur';
+  return i < sel.first ? 'hist' : 'future';
+}
+
+function renderConvTabs() {
+  document.getElementById('conv-tabs').innerHTML = Object.values(CONVS)
+    .map((c) => `<button class="conv-tab${c.name === state.conv ? ' active' : ''}" data-conv="${c.name}"><b>${c.name}</b>${esc(c.label)}<small>${c.exchanges.length} requests · ${fmt(c.total)}</small></button>`)
+    .join('');
+  document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  const sides = EXCHANGES.filter((e) => e.side);
+  document.getElementById('stack-foot').innerHTML =
+    `Not part of any conversation: ` +
+    sides.map((e) => `<span class="side-link${e.id === state.selected ? ' selected' : ''}" data-sel="${e.id}">#${e.id} ${esc(e.label)}</span>`).join('');
+}
+
+function renderStack() {
+  const conv = CONVS[state.conv];
+  const sel = exById.get(state.selected);
+  const rows = [];
+  let prevEx = null;
+
+  if (state.mode === 'read') {
+    const max = Math.max(...conv.blocks.map((b) => b.tokens));
+    conv.blocks.forEach((b, i) => {
+      const st = blockState(b, i, sel);
+      const start = b.ex !== prevEx;
+      prevEx = b.ex;
+      const e = exById.get(b.ex);
+      const tags = [];
+      if (st === 'cur') tags.push(b.kind === 'a' ? '<span class="tag resp">response</span>' : '<span class="tag new">new</span>');
+      if (b.parts?.some((p) => p.opens)) tags.push(`<span class="tag link">→ conv ${b.parts.find((p) => p.opens).opens}</span>`);
+      rows.push(`<div class="row ${st}${start ? ' gstart' : ''}" data-ex="${b.ex}" title="${esc(`${b.kind === 'a' ? 'Generated by' : 'First sent in'} #${b.ex} · ${reqLabel(e)}`)}">
+        <div class="gutter">${start ? `#${b.ex}<span class="req">· request ${e.turn}</span>` : ''}</div>
+        <div class="blk ${b.kind}">
+          <div class="blk-head"><span class="role">${ROLE[b.kind]}</span><span class="sub">${esc(blockSub(b))}</span>${tags.join('')}<span class="tok">${fmt(b.tokens)}</span></div>
+          <div class="blk-preview">${blockPreview(b)}</div>
+          <div class="blk-bar"><i style="width:${((b.tokens / max) * 100).toFixed(2)}%"></i></div>
+        </div>
+      </div>`);
+    });
+    $stack.className = 'stack';
+    $stack.innerHTML = rows.join('');
+    renderMinimap();
+    return;
+  }
+
+  // To scale: every block's height is proportional to its tokens.
+  const PX = Math.max(1600, $scroll.clientHeight - 30) / conv.total;
+  const ticks = [];
+  for (let at = 5000; at < conv.total; at += 5000) ticks.push(`<div class="tick" style="top:${at * PX + 10}px"><span>${fmt(at)}</span></div>`);
+  conv.blocks.forEach((b, i) => {
+    const st = blockState(b, i, sel);
+    const start = b.ex !== prevEx;
+    prevEx = b.ex;
+    const h = Math.max(3, b.tokens * PX);
+    const lbl = h >= 15 ? `<span class="lbl"><b>${ROLE[b.kind]}</b> · ${esc(blockSub(b))} · ${fmt(b.tokens)}</span>` : '';
+    const e = exById.get(b.ex);
+    rows.push(`<div class="row ${st}${start ? ' gstart' : ''}" data-ex="${b.ex}" title="${esc(`${ROLE[b.kind]} · ${blockSub(b)} · ${fmt(b.tokens)} tokens\n${b.kind === 'a' ? 'Generated by' : 'First sent in'} #${b.ex} · ${reqLabel(e)}`)}">
+      <div class="gutter">${start && st === 'cur' ? `<span>#${b.ex} ▸</span>` : ''}</div>
+      <div class="blk ${b.kind}" style="height:${h}px">${lbl}</div>
+    </div>`);
+  });
+  let cache = '';
+  if (sel && sel.conv === state.conv && sel.usage.cacheRead) {
+    cache = `<div class="cache-line" style="top:${sel.usage.cacheRead * PX + 10}px"><span>#${sel.id}: cached above</span></div>`;
+  }
+  $stack.className = 'stack scale';
+  $stack.innerHTML = `<div class="scale-wrap">${ticks.join('')}${rows.join('')}${cache}</div>`;
+  // The to-scale stack is already a minimap, so hide the small one.
+  $cmap.classList.add('off');
+  $zoom.innerHTML = '';
+}
+
+// ---------------------------------------------------------------------------
+// Context minimap (readable mode)
+// ---------------------------------------------------------------------------
+
+const $cmap = document.getElementById('cmap');
+const $zoom = document.getElementById('zoom');
+
+// One segment per block, top to bottom in model order. Heights are to scale
+// with tokens, after taking out the 1px gaps between segments.
+function renderMinimap() {
+  const conv = CONVS[state.conv];
+  const sel = exById.get(state.selected);
+  $cmap.classList.remove('off');
+  const h = $cmap.clientHeight - 24;
+  const usable = Math.max(0, h - conv.blocks.length);
+  $cmap.innerHTML = `<div class="cmap-line">${conv.blocks
+    .map((b, i) => {
+      const st = blockState(b, i, sel);
+      return `<div class="cmap-seg ${b.kind} ${st}" data-i="${i}" style="height:${Math.max(1, (b.tokens / conv.total) * usable).toFixed(2)}px"></div>`;
+    })
+    .join('')}<div class="cmap-view" hidden></div></div>`;
+  updateZoom();
+}
+
+// Draws the dashed "zoom" lines from the selected segments in the minimap to
+// the selected blocks in the list, and the viewport box that shows which part
+// of the context is on screen.
+function updateZoom() {
+  if (state.mode !== 'read') return;
+  const base = $zoom.getBoundingClientRect();
+  const view = $scroll.getBoundingClientRect();
+  const segs = [...$cmap.querySelectorAll('.cmap-seg')];
+  const rows = [...$stack.querySelectorAll('.row')];
+
+  // Viewport box: for each block that's on screen, the visible fraction of
+  // its card maps to the same fraction of its segment.
+  let top = Infinity;
+  let bottom = -Infinity;
+  const lineTop = $cmap.querySelector('.cmap-line').getBoundingClientRect().top;
+  rows.forEach((row, i) => {
+    const r = row.querySelector('.blk').getBoundingClientRect();
+    const from = Math.max(r.top, view.top);
+    const to = Math.min(r.bottom, view.bottom);
+    if (to <= from || !segs[i]) return;
+    const s = segs[i].getBoundingClientRect();
+    top = Math.min(top, s.top - lineTop + ((from - r.top) / r.height) * s.height);
+    bottom = Math.max(bottom, s.top - lineTop + ((to - r.top) / r.height) * s.height);
+  });
+  const box = $cmap.querySelector('.cmap-view');
+  box.hidden = top === Infinity;
+  if (!box.hidden) {
+    box.style.top = `${top - 3}px`;
+    box.style.height = `${Math.max(6, bottom - top) + 6}px`;
+  }
+
+  const curSegs = segs.filter((s) => s.classList.contains('cur'));
+  const curBlks = [...$stack.querySelectorAll('.row.cur .blk')];
+  if (!curSegs.length || !curBlks.length) return ($zoom.innerHTML = '');
+  const s1 = curSegs[0].getBoundingClientRect();
+  const s2 = curSegs[curSegs.length - 1].getBoundingClientRect();
+  const c1 = curBlks[0].getBoundingClientRect();
+  const c2 = curBlks[curBlks.length - 1].getBoundingClientRect();
+  const clamp = (y) => Math.min(Math.max(y, view.top), view.bottom);
+  const mx = s1.right - base.left + 2;
+  const cx = c1.left - base.left - 1;
+  const mTop = s1.top - base.top;
+  const mBot = s2.bottom - base.top;
+  const cTop = clamp(c1.top) - base.top;
+  const cBot = clamp(c2.bottom) - base.top;
+  $zoom.innerHTML = `<polygon class="fan" points="${mx},${mTop} ${cx},${cTop} ${cx},${cBot} ${mx},${mBot}"/>
+    <line x1="${mx}" y1="${mTop}" x2="${cx}" y2="${cTop}"/><line x1="${mx}" y1="${mBot}" x2="${cx}" y2="${cBot}"/>`;
+}
+
+let zoomFrame = 0;
+const scheduleZoom = () => {
+  if (!zoomFrame) zoomFrame = requestAnimationFrame(() => ((zoomFrame = 0), updateZoom()));
+};
+$scroll.addEventListener('scroll', scheduleZoom, { passive: true });
+window.addEventListener('resize', () => state.mode === 'read' && renderMinimap());
+
+// Hovering a block in the list widens its segment in the minimap.
+$stack.addEventListener('mouseover', (ev) => {
+  const row = ev.target.closest('.row');
+  $cmap.querySelectorAll('.cmap-seg.hover').forEach((s) => s.classList.remove('hover'));
+  if (row) $cmap.querySelector(`.cmap-seg[data-i="${[...$stack.children].indexOf(row)}"]`)?.classList.add('hover');
+});
+// Hover card for the minimap. Segments can be 1px tall, so the card follows
+// the segment nearest the pointer, and a click selects that segment.
+const $tip = document.getElementById('cmap-tip');
+let tipIndex = -1;
+
+function nearestSegment(y) {
+  let best = -1;
+  let bestDist = Infinity;
+  $cmap.querySelectorAll('.cmap-seg').forEach((s, i) => {
+    const r = s.getBoundingClientRect();
+    const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    if (d < bestDist) [best, bestDist] = [i, d];
+  });
+  return bestDist <= 12 ? best : -1;
+}
+
+// A few words that say what a block is, for the minimap's hover card.
+function tipDescriptor(b, i) {
+  const short = (t, n = 40) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+  if (b.kind === 'tools') return `${b.names.length} definitions`;
+  if (b.kind === 'sys') return '';
+  if (b.kind === 'u') return b.from ? `task from conversation ${b.from.conv}` : `“${short(b.parts.find((p) => p.type === 'text').text)}”`;
+  if (b.kind === 'a') {
+    const tus = b.parts.filter((p) => p.type === 'tool_use');
+    return tus.length ? `calls ${tus.map(toolBrief).join(', ')}` : 'answer';
+  }
+  // A tool result: name the call it answers.
+  const call = CONVS[state.conv].blocks[i - 1]?.parts?.find((p) => p.type === 'tool_use' && p.name === b.parts[0].name);
+  return call ? toolBrief(call) : b.parts[0].name;
+}
+
+// Shows the hover card for block `i`, centered on the pointer's height `y`
+// (a viewport coordinate).
+function showTip(i, y) {
+  const conv = CONVS[state.conv];
+  const b = conv.blocks[i];
+  const seg = $cmap.querySelectorAll('.cmap-seg')[i];
+  if (!b || !seg) return hideTip();
+  $cmap.querySelectorAll('.cmap-seg.hover').forEach((s) => s.classList.remove('hover'));
+  seg.classList.add('hover');
+  if (tipIndex !== i) {
+    tipIndex = i;
+    $tip.className = `cmap-tip ${b.kind}`;
+    const d = tipDescriptor(b, i);
+    $tip.innerHTML = `<div class="th"><span class="role">${ROLE[b.kind]}</span>${d ? `<span class="sub">${esc(d)}</span>` : ''}</div>`;
+    $tip.hidden = false;
+  }
+  const body = $tip.parentElement.getBoundingClientRect();
+  const top = y - body.top - $tip.offsetHeight / 2;
+  $tip.style.top = `${Math.min(Math.max(top, 4), body.height - $tip.offsetHeight - 4)}px`;
+}
+
+function hideTip() {
+  tipIndex = -1;
+  $tip.hidden = true;
+  $cmap.querySelectorAll('.cmap-seg.hover').forEach((s) => s.classList.remove('hover'));
+}
+
+$cmap.addEventListener('mousemove', (ev) => {
+  const i = nearestSegment(ev.clientY);
+  i < 0 ? hideTip() : showTip(i, ev.clientY);
+});
+$cmap.addEventListener('mouseleave', hideTip);
+$cmap.addEventListener('click', (ev) => {
+  const b = CONVS[state.conv].blocks[nearestSegment(ev.clientY)];
+  if (!b) return;
+  hideTip();
+  select(b.ex);
+});
+
+$stack.addEventListener('mouseleave', () => $cmap.querySelectorAll('.cmap-seg.hover').forEach((s) => s.classList.remove('hover')));
+
+// ---------------------------------------------------------------------------
+// Detail pane
+// ---------------------------------------------------------------------------
+
+function renderPart(p) {
+  switch (p.type) {
+    case 'text': return `<p>${inline(p.text)}</p>`;
+    case 'reminder': return `<details class="reminder"><summary>&lt;system-reminder&gt;</summary><pre class="box">${esc(p.text)}</pre></details>`;
+    case 'thinking': return `<details class="thinking"><summary>Thinking</summary><p>${esc(p.text)}</p></details>`;
+    case 'tool_use': {
+      const opens = p.opens ? `<div style="margin-top:4px"><a class="go" data-open-conv="${p.opens}">This call started conversation ${p.opens} →</a></div>` : '';
+      return `<div class="tool-name">⚙ ${esc(p.name)}</div><pre class="box">${esc(JSON.stringify(p.input, null, 2))}</pre>${opens}`;
+    }
+    case 'tool_result': return `<div class="tool-name">↳ ${esc(p.name)} result</div><pre class="box">${esc(p.text)}</pre>`;
+  }
+  return '';
+}
+
+function renderBlock(b, cls = '') {
+  if (b.kind === 'tools') {
+    return `<div class="msg tools ${cls}"><div class="msg-head"><span class="role">tools</span><span class="origin">${b.names.length} tool definitions</span><span class="tok">≈${fmt(b.tokens)}</span></div>
+      <details><summary style="font-size:12.5px;color:var(--muted)">${esc(b.names.join(', '))}</summary><pre class="box">[{ "name": "${b.names[0]}", "description": "…", "input_schema": { … } }, …]</pre></details></div>`;
+  }
+  if (b.kind === 'sys') {
+    return `<div class="msg sys ${cls}"><div class="msg-head"><span class="role">system</span><span class="origin">System prompt</span><span class="tok">≈${fmt(b.tokens)}</span></div><details><summary style="font-size:12.5px;color:var(--muted)">${esc(b.text.split('\n')[0])}</summary><pre class="box">${esc(b.text)}</pre></details></div>`;
+  }
+  const role = b.kind === 'a' ? 'assistant' : 'user';
+  const from = b.from ? ` · <a class="go" data-sel="${b.from.ex}">sent by #${b.from.ex} in conversation ${b.from.conv}</a>` : '';
+  return `<div class="msg ${b.kind} ${cls}"><div class="msg-head"><span class="role">${role}</span><span class="idx">[${b.idx}]</span><span class="origin">${ROLE[b.kind]}${from}</span><span class="tok">≈${fmt(b.tokens)}</span></div>${b.parts.map(renderPart).join('')}</div>`;
+}
+
+function cacheBar(u) {
+  const parts = [['cacheRead', 'read', 'Cache read'], ['cacheWrite', 'write', 'Cache write'], ['uncached', 'none', 'Not cached']].filter(([k]) => u[k] > 0);
+  return `<div class="section"><div class="cache-bar">${parts.map(([k, c]) => `<div class="cache-seg ${c}" style="flex-grow:${u[k]}" title="${u[k].toLocaleString()} tokens"></div>`).join('')}</div>
+    <div class="legend">${parts.map(([k, c, l]) => `<span><i class="${c}"></i>${l} <b>${fmt(u[k])}</b></span>`).join('')}</div></div>`;
+}
+
+function describeSent(e) {
+  const bits = e.sent.map((b) => {
+    if (b.kind === 'tools') return null;
+    if (b.kind === 'sys') return null;
+    if (b.kind === 'u') return b.from ? 'the task from conversation ' + b.from.conv : 'your prompt';
+    if (b.kind === 't') {
+      return `the result of <b>${esc(b.parts[0].name)}</b>`;
+    }
+  }).filter(Boolean);
+  const r = e.reply;
+  const tus = r.parts.filter((p) => p.type === 'tool_use');
+  const got = tus.length ? `a call to <b>${tus.map((t) => esc(t.name)).join(', ')}</b>` : '<b>a final answer</b>';
+  const extra = e.first === 0 ? ' with the tool definitions and system prompt' : '';
+  return `Sent ${bits.join(' and ')}${extra} → got back ${got}.`;
+}
+
+function viewSummary(e) {
+  const conv = CONVS[e.conv];
+  const hist = conv.blocks.slice(0, e.first);
+  const histTok = hist.reduce((s, b) => s + b.tokens, 0);
+  const histMsgs = hist.filter((b) => b.idx != null).length;
+  const histLine = hist.length
+    ? `<div class="hist-line">↑ Resent unchanged: tool definitions, system prompt, and ${histMsgs} earlier message${histMsgs === 1 ? '' : 's'}. <a class="go" data-show-hist>Show in the stack</a><span class="tok">≈${fmt(histTok)}</span></div>`
+    : '';
+  return `<p class="lede">${describeSent(e)}</p>
+    ${cacheBar(e.usage)}
+    <div class="section"><h3>New in this request</h3>${histLine}${e.sent.map((b) => renderBlock(b, 'is-new')).join('')}</div>
+    <div class="section"><h3>Response <span class="stop">· stop_reason: ${e.stop}</span></h3>${renderBlock(e.reply)}</div>`;
+}
+
+function viewRequest(e) {
+  const conv = CONVS[e.conv];
+  return `<div class="section"><h3>Everything sent in this request</h3>${conv.blocks.slice(0, e.replyIdx).map((b) => renderBlock(b, b.ex === e.id ? 'is-new' : 'is-old')).join('')}</div>`;
+}
+
+function viewResponse(e) {
+  return `<div class="section"><h3>Response <span class="stop">· stop_reason: ${e.stop}</span></h3>${renderBlock(e.reply)}</div>`;
+}
+
+function viewRaw(e) {
+  const conv = CONVS[e.conv];
+  const msgs = conv.blocks.slice(0, e.replyIdx).filter((b) => b.idx != null).map((b) => ({
+    role: b.kind === 'a' ? 'assistant' : 'user',
+    content: b.parts.map((p) => (p.type === 'tool_use' ? { type: 'tool_use', name: p.name, input: p.input } : p.type === 'tool_result' ? { type: 'tool_result', content: p.text.slice(0, 60) + '…' } : { type: 'text', text: (p.text ?? '').slice(0, 60) + '…' })),
+  }));
+  const body = { model: e.model, max_tokens: 32000, stream: true, system: ['…'], tools: ['…'], messages: msgs };
+  return `<pre class="raw">${esc(JSON.stringify(body, null, 2))}</pre>`;
+}
+
+function renderDetail() {
+  const e = exById.get(state.selected);
+  if (e.side) {
+    const fork = e.forkOf ? ` It resends conversation A as of <a class="go" data-sel="${e.forkOf}">#${e.forkOf}</a>, plus one instruction at the end.` : '';
+    $detail.innerHTML = `<div class="detail-inner">
+      <div class="detail-head"><div><h2>#${e.id} · Side call: ${esc(e.label)}</h2><div class="meta"><span><code>POST /v1/messages</code></span><span>200</span><span>${e.time}</span><span>${e.dur.toFixed(1)}s</span><span><code>${e.model}</code></span></div></div></div>
+      <div class="tabs"><button class="tab active">Summary</button><button class="tab">Raw</button></div>
+      <div class="callout"><b>Not part of the conversation.</b> ${esc(e.explain)}${fork}</div>
+      <div class="callout">In this layout, side calls don’t appear in the stack. They’re listed under it instead.</div></div>`;
+    return;
+  }
+  const conv = CONVS[e.conv];
+  const i = conv.exchanges.indexOf(e);
+  const prev = conv.exchanges[i - 1];
+  const next = conv.exchanges[i + 1];
+  const u = e.usage;
+  const views = { summary: viewSummary, request: viewRequest, response: viewResponse, raw: viewRaw };
+  $detail.innerHTML = `<div class="detail-inner">
+    <div class="detail-head">
+      <div><h2>#${e.id} · ${reqLabel(e)}</h2>
+      <div class="meta"><span><code>POST /v1/messages</code></span><span>200</span><span>${e.time}</span><span>${e.dur.toFixed(1)}s</span><span><code>${e.model}</code></span><span>${fmt(u.input)} in · ${fmt(u.output)} out${u.cacheRead ? ` · ${fmt(u.cacheRead)} from cache` : ''}</span></div></div>
+      <div class="nav"><button class="btn" ${prev ? `data-sel="${prev.id}"` : 'disabled'}>← ${prev ? `#${prev.id}` : ''}</button><button class="btn" ${next ? `data-sel="${next.id}"` : 'disabled'}>${next ? `#${next.id}` : ''} →</button></div>
+    </div>
+    <div class="tabs">${[['summary', 'Summary'], ['request', 'Request'], ['response', 'Response'], ['raw', 'Raw']].map(([k, l]) => `<button class="tab${state.tab === k ? ' active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    ${views[state.tab](e)}
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Wiring
+// ---------------------------------------------------------------------------
+
+function render() {
+  renderConvTabs();
+  renderStack();
+  renderDetail();
+}
+
+// Selects an exchange. Switches the stack to its conversation, and scrolls
+// the stack so that the exchange's blocks are in view, unless the click came
+// from the stack itself.
+function select(id, { scroll = true } = {}) {
+  const e = exById.get(id);
+  if (!e) return;
+  state.selected = id;
+  if (e.conv) state.conv = e.conv;
+  const top = $detail.scrollTop;
+  render();
+  $detail.scrollTop = 0;
+  if (scroll && e.conv) $stack.querySelector(`.row[data-ex="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
+document.addEventListener('click', (ev) => {
+  const t = ev.target;
+  const row = t.closest('.row[data-ex]');
+  if (row) return select(Number(row.dataset.ex), { scroll: false });
+  const sel = t.closest('[data-sel]');
+  if (sel) return select(Number(sel.dataset.sel));
+  const conv = t.closest('[data-conv]');
+  if (conv) {
+    const c = CONVS[conv.dataset.conv];
+    const cur = exById.get(state.selected);
+    return select(cur?.conv === c.name ? cur.id : c.exchanges[c.exchanges.length - 1].id);
+  }
+  const open = t.closest('[data-open-conv]');
+  if (open) return select(CONVS[open.dataset.openConv].exchanges[0].id);
+  const mode = t.closest('[data-mode]');
+  if (mode) {
+    state.mode = mode.dataset.mode;
+    renderConvTabs();
+    renderStack();
+    return $stack.querySelector('.row.cur')?.scrollIntoView({ block: 'center' });
+  }
+  const tab = t.closest('[data-tab]');
+  if (tab) {
+    state.tab = tab.dataset.tab;
+    return renderDetail();
+  }
+  if (t.closest('[data-show-hist]')) {
+    $scroll.scrollTo({ top: 0, behavior: 'smooth' });
+    $stack.querySelectorAll('.row.hist .blk').forEach((b) => { b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); });
+  }
+});
+
+// Up and down arrows move through the conversation's requests.
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  const e = exById.get(state.selected);
+  if (!e?.conv) return;
+  const list = CONVS[e.conv].exchanges;
+  const next = list[list.indexOf(e) + (ev.key === 'ArrowDown' ? 1 : -1)];
+  if (next) {
+    ev.preventDefault();
+    select(next.id);
+  }
+});
+
+render();
+requestAnimationFrame(() => $stack.querySelector('.row.cur')?.scrollIntoView({ block: 'center' }));
+</script>
+</body>
+</html>
