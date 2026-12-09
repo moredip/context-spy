@@ -5,7 +5,7 @@
 // This module has no DOM code, so it runs both in the browser and in the
 // Node tests.
 
-import { contextBreakdown } from './tokens.js';
+import { contextBreakdown, estimateBlockTokens, usageOf } from './tokens.js';
 
 // ---------------------------------------------------------------------------
 // Responses
@@ -400,4 +400,88 @@ export function analyze(capture) {
 // A, B, …, Z, then 27, 28, …
 function conversationName(index) {
   return index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+}
+
+// ---------------------------------------------------------------------------
+// Conversation stack
+// ---------------------------------------------------------------------------
+
+// The whole conversation as it stands at its latest request, as a list of
+// blocks in model order, each attributed to the exchange it came from.
+//
+// The stack follows one chain of requests: from the conversation's last
+// item back through `prev` to its first. Items that aren't on the chain,
+// such as retries that share a `prev` with another item, aren't shown.
+//
+// Returns { blocks, chain, ranges, total }:
+// - blocks: [{ kind, item, tokens, content, … }], top to bottom. `kind` is
+//   'tools', 'system', or a message kind from msgKind(): u, a, t or s.
+//   `item` is the exchange the block belongs to: the one that first sent it,
+//   or for an assistant reply, the one whose response generated it. Message
+//   blocks also have `msgIndex` and `role`. An assistant message whose
+//   generating response wasn't found has `inferred: true`, and belongs to
+//   the exchange that sent it. The last item's own response, if it finished,
+//   is the last block, with `reply: true`.
+// - chain: the items on the chain, oldest first.
+// - ranges: Map from each chain item to { index, first, replyIndex }.
+//   `index` is its place in the chain, `first` is the index of its first
+//   block, and `replyIndex` is the index of the reply it generated. Either
+//   is -1 when there is no such block.
+// - total: the sum of the blocks' tokens.
+export function conversationBlocks(conv) {
+  const last = conv?.items?.[conv.items.length - 1];
+  if (!last?.request) return { blocks: [], chain: [], ranges: new Map(), total: 0 };
+
+  const chain = [];
+  for (let it = last; it; it = it.prev) chain.unshift(it);
+  const first = chain[0];
+  const segments = last.tokens?.segments ?? [];
+  const sumOf = (kind) => segments.filter((s) => s.kind === kind).reduce((sum, s) => sum + s.tokens, 0);
+  const msgTokens = segments.filter((s) => s.kind === 'msg').map((s) => s.tokens);
+
+  const blocks = [];
+  const tools = Array.isArray(last.request.tools) ? last.request.tools : [];
+  if (tools.length) blocks.push({ kind: 'tools', item: first, tokens: sumOf('tool'), content: tools });
+  const system = systemBlocks(last.request);
+  if (system.length) blocks.push({ kind: 'system', item: first, tokens: sumOf('system'), content: system });
+
+  // Each item introduced the positions from its newFrom onwards. Going
+  // oldest first, a later item that rewrote a position takes it over.
+  const messages = last.request.messages;
+  const owner = messages.map(() => first);
+  for (const it of chain) {
+    for (let p = it.newFrom; p < Math.min(it.msgIds.length, messages.length); p++) owner[p] = it;
+  }
+  messages.forEach((msg, p) => {
+    const kind = msgKind(msg);
+    const block = { kind, msgIndex: p, role: msg.role, item: owner[p], tokens: msgTokens[p] ?? 0, content: blocksOf(msg.content) };
+    if (kind === 'a') {
+      if (owner[p].prev && p === owner[p].prevReplyIndex) block.item = owner[p].prev;
+      else block.inferred = true;
+    }
+    blocks.push(block);
+  });
+
+  const reply = last.response;
+  if (reply.message && reply.complete && !reply.error) {
+    const content = blocksOf(reply.message.content);
+    blocks.push({
+      kind: 'a',
+      msgIndex: messages.length,
+      role: 'assistant',
+      item: last,
+      tokens: usageOf(last)?.output ?? content.reduce((sum, b) => sum + estimateBlockTokens(b), 0),
+      content,
+      reply: true,
+    });
+  }
+
+  const ranges = new Map(chain.map((it, index) => [it, { index, first: -1, replyIndex: -1 }]));
+  blocks.forEach((b, i) => {
+    const range = ranges.get(b.item);
+    if (range.first < 0) range.first = i;
+    if (b.kind === 'a' && !b.inferred) range.replyIndex = i;
+  });
+  const total = blocks.reduce((sum, b) => sum + b.tokens, 0);
+  return { blocks, chain, ranges, total };
 }

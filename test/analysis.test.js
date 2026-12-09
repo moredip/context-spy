@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   analyze,
   classify,
+  conversationBlocks,
   decodeResponse,
   messageKey,
   msgKind,
@@ -220,4 +221,110 @@ test('analyze copes with unreadable and pending exchanges', () => {
     items.map((it) => it.cls.kind),
     ['other', 'other', 'other'],
   );
+});
+
+// Builds a capture of conversation requests. Each entry is
+// [messages, response], where `response` is reply content, a raw response
+// body string, or null for no response.
+function conversationCapture(entries) {
+  return {
+    exchanges: entries.map(([messages, response], i) => ({
+      id: i + 1,
+      key: `k${i + 1}`,
+      method: 'POST',
+      path: '/v1/messages',
+      state: 'complete',
+      requestBody: JSON.stringify({ tools: [{ name: 'Read' }], system: 'sys', messages }),
+      responseBody:
+        response == null || typeof response === 'string'
+          ? response
+          : JSON.stringify({ type: 'message', role: 'assistant', content: response, usage: { input_tokens: 100, output_tokens: 7 } }),
+    })),
+  };
+}
+const user = (text) => ({ role: 'user', content: text });
+const asst = (text) => ({ role: 'assistant', content: [{ type: 'text', text }] });
+const shape = (stack) => stack.blocks.map((b) => `${b.kind}#${b.item.ex.id}${b.inferred ? '?' : ''}${b.reply ? '!' : ''}`);
+
+test('conversationBlocks attributes the sample conversation', async () => {
+  const items = analyze(await loadSampleCapture());
+  const byId = Object.fromEntries(items.map((it) => [it.ex.id, it]));
+  const stack = conversationBlocks(byId[7].conv);
+  assert.deepEqual(stack.chain, [byId[4], byId[5], byId[7]]);
+  // Request #4 sent the tools, system prompt, prompt and environment, and
+  // generated the tool call. #5 sent the tool result and generated the
+  // answer. #7 sent the next prompt, and its response is the last block.
+  assert.deepEqual(shape(stack), ['tools#4', 'system#4', 'u#4', 's#4', 'a#4', 't#5', 'a#5', 'u#7', 'a#7!']);
+  assert.deepEqual(
+    stack.chain.map((it) => stack.ranges.get(it)),
+    [
+      { index: 0, first: 0, replyIndex: 4 },
+      { index: 1, first: 5, replyIndex: 6 },
+      { index: 2, first: 7, replyIndex: 8 },
+    ],
+  );
+  // Tokens come from the last request's breakdown, plus the reply's output.
+  const segs = byId[7].tokens.segments;
+  assert.equal(stack.blocks[0].tokens, segs.filter((s) => s.kind === 'tool').reduce((a, s) => a + s.tokens, 0));
+  assert.equal(stack.blocks[8].tokens, 32);
+  assert.equal(stack.total, byId[7].tokens.total + 32);
+});
+
+test('conversationBlocks follows one chain and leaves out a retry branch', () => {
+  const capture = conversationCapture([
+    [[user('a')], [{ type: 'text', text: 'A2' }]],
+    [[user('a'), asst('A1'), user('t1')], [{ type: 'text', text: 'x' }]],
+    [[user('a'), asst('A2'), user('t2')], [{ type: 'text', text: 'y' }]],
+  ]);
+  const items = analyze(capture);
+  assert.equal(items[1].prev, items[0]);
+  assert.equal(items[2].prev, items[0]);
+  const stack = conversationBlocks(items[0].conv);
+  assert.deepEqual(stack.chain, [items[0], items[2]]);
+  assert.equal(stack.ranges.has(items[1]), false);
+  assert.deepEqual(shape(stack), ['tools#1', 'system#1', 'u#1', 'a#1', 'u#3', 'a#3!']);
+});
+
+test('conversationBlocks gives changed messages to the request that changed them', () => {
+  const items = analyze(
+    conversationCapture([
+      [[user('a'), asst('old'), user('b'), user('c')], null],
+      [[user('a'), asst('old'), user('B'), user('c'), user('d')], null],
+    ]),
+  );
+  assert.equal(items[1].changedCount, 2);
+  const stack = conversationBlocks(items[0].conv);
+  // The assistant message was history from the start, so the request that
+  // generated it isn't known.
+  assert.deepEqual(shape(stack), ['tools#1', 'system#1', 'u#1', 'a#1?', 'u#2', 'u#2', 'u#2']);
+  assert.deepEqual(stack.ranges.get(items[1]), { index: 1, first: 4, replyIndex: -1 });
+});
+
+test('conversationBlocks keeps a compacted conversation separate', () => {
+  const items = analyze(
+    conversationCapture([
+      [[user('a')], [{ type: 'text', text: 'A' }]],
+      [[user('a'), asst('A'), user('b')], [{ type: 'text', text: 'B' }]],
+      [[user('Summary of the conversation so far')], [{ type: 'text', text: 'C' }]],
+    ]),
+  );
+  assert.notEqual(items[2].conv, items[0].conv);
+  assert.deepEqual(shape(conversationBlocks(items[0].conv)), ['tools#1', 'system#1', 'u#1', 'a#1', 'u#2', 'a#2!']);
+  assert.deepEqual(shape(conversationBlocks(items[2].conv)), ['tools#3', 'system#3', 'u#3', 'a#3!']);
+});
+
+test('conversationBlocks has no final reply when the last response failed or was cut off', () => {
+  const cutOff = 'event: message_start\ndata: {"type":"message_start","message":{"role":"assistant","content":[]}}\n\n';
+  for (const response of ['{"type":"error","error":{"type":"overloaded_error"}}', cutOff, null]) {
+    const items = analyze(
+      conversationCapture([
+        [[user('a')], [{ type: 'text', text: 'A' }]],
+        [[user('a'), asst('A'), user('b')], response],
+      ]),
+    );
+    const stack = conversationBlocks(items[0].conv);
+    assert.deepEqual(shape(stack), ['tools#1', 'system#1', 'u#1', 'a#1', 'u#2']);
+    assert.deepEqual(stack.ranges.get(items[1]), { index: 1, first: 4, replyIndex: -1 });
+  }
+  assert.deepEqual(conversationBlocks(null).blocks, []);
 });
