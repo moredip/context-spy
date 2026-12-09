@@ -1,9 +1,9 @@
 // The session-xray web UI: lists the recorded sessions, loads and analyzes
 // the selected one, and wires the rendered views to the page.
 
-import { analyze } from './analysis.js';
+import { analyze, conversationBlocks } from './analysis.js';
 import { viewportBox } from './tokens.js';
-import { esc, renderDetail, renderList, renderSessions, tabsFor } from './views.js';
+import { esc, renderConvTabs, renderDetail, renderNoStack, renderSessions, renderSideCalls, renderStack, tabsFor } from './views.js';
 
 const PREFS_KEY = 'session-xray-prefs';
 const savedPrefs = (() => {
@@ -17,7 +17,8 @@ const savedPrefs = (() => {
 const state = {
   selected: null,
   tab: 'summary',
-  hideSide: !!savedPrefs.hideSide,
+  // The name of the conversation the stack shows.
+  conv: null,
   systemExpanded: !!savedPrefs.systemExpanded,
   showOld: false,
   // The selected session's id, a UUID or '_no-session'.
@@ -30,15 +31,20 @@ const state = {
 
 let items = [];
 let byKey = new Map();
+// The session's conversations, oldest first, and the stack for each.
+let convs = [];
+let stacks = new Map();
 
 const $sessions = document.getElementById('sessions');
-const $list = document.getElementById('list');
+const $stackHead = document.getElementById('stack-head');
+const $stackScroll = document.getElementById('stack-scroll');
+const $stackFoot = document.getElementById('stack-foot');
 const $detail = document.getElementById('detail');
 const $source = document.getElementById('source');
 
 function savePrefs() {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ hideSide: state.hideSide, systemExpanded: state.systemExpanded }));
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ systemExpanded: state.systemExpanded }));
   } catch {}
 }
 
@@ -82,10 +88,16 @@ async function loadSession(id) {
   if (mine !== loadCount) return;
   items = analyze(data);
   byKey = new Map(items.map((it) => [it.ex.key, it]));
+  convs = [...new Set(items.filter((it) => it.cls.kind === 'main').map((it) => it.conv))];
+  stacks = new Map(convs.map((conv) => [conv, conversationBlocks(conv)]));
   state.skipped = data.skipped ?? 0;
   if (!byKey.has(state.selected)) state.selected = defaultSelection();
+  const selected = byKey.get(state.selected);
+  if (selected?.cls.kind === 'main') state.conv = selected.conv.name;
+  else if (!convs.some((c) => c.name === state.conv)) state.conv = convs[convs.length - 1]?.name ?? null;
   setUrlSession(id);
   render();
+  scrollToSelected({ smooth: false });
 }
 
 function setUrlSession(id) {
@@ -110,9 +122,10 @@ async function refresh() {
 }
 
 function defaultSelection() {
-  const visible = items.filter((it) => !(state.hideSide && it.cls.kind !== 'main'));
-  return (visible.filter((it) => it.cls.kind === 'main').pop() ?? visible.pop() ?? items[items.length - 1])?.ex.key ?? null;
+  return (items.filter((it) => it.cls.kind === 'main').pop() ?? items[items.length - 1])?.ex.key ?? null;
 }
+
+const currentConv = () => convs.find((c) => c.name === state.conv) ?? null;
 
 function showError(message) {
   $detail.innerHTML = `<div class="detail-inner"><div class="callout warn">${esc(message)}</div></div>`;
@@ -125,8 +138,30 @@ function showError(message) {
 
 function render({ scrollTop = true } = {}) {
   renderSource();
-  $list.innerHTML = renderList(items, state);
+  renderStackColumn();
   renderDetailPane({ scrollTop });
+}
+
+// Renders the conversation tabs, the stack, and the side calls under it.
+// The stack keeps its scroll position.
+function renderStackColumn() {
+  const conv = currentConv();
+  $stackHead.innerHTML = conv
+    ? `${renderConvTabs(convs, stacks, state)}<div class="stack-hint">Click a block to see the request that added it.</div>`
+    : '';
+  const top = $stackScroll.scrollTop;
+  $stackScroll.innerHTML = conv ? renderStack(stacks.get(conv), state) : renderNoStack(items, state);
+  $stackScroll.scrollTop = top;
+  $stackFoot.innerHTML = renderSideCalls(items, state);
+}
+
+// Scrolls the stack so the selected exchange's group of blocks is in view.
+function scrollToSelected({ smooth = true } = {}) {
+  const item = byKey.get(state.selected);
+  const range = stacks.get(currentConv())?.ranges.get(item);
+  const index = range ? (range.first >= 0 ? range.first : range.replyIndex) : -1;
+  if (index < 0) return;
+  $stackScroll.querySelector(`[data-block="${index}"]`)?.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
 }
 
 function renderDetailPane({ scrollTop = true } = {}) {
@@ -214,12 +249,19 @@ function syncHash() {
   if (state.selected != null) history.replaceState(null, '', `${location.pathname}${location.search}#${state.selected}/${state.tab}`);
 }
 
-function select(key) {
-  if (!byKey.has(key)) return;
+// Selects an exchange and switches the stack to its conversation. Unless
+// `scroll` is false, for example when the click came from the stack itself,
+// the stack scrolls to the exchange's blocks.
+function select(key, { scroll = true } = {}) {
+  const item = byKey.get(key);
+  if (!item) return;
   state.selected = key;
   state.showOld = false;
-  $list.querySelectorAll('.row.selected').forEach((r) => r.classList.remove('selected'));
-  $list.querySelector(`.row[data-id="${CSS.escape(key)}"]`)?.classList.add('selected');
+  const switched = item.cls.kind === 'main' && item.conv.name !== state.conv;
+  if (item.cls.kind === 'main') state.conv = item.conv.name;
+  if (switched) $stackScroll.scrollTop = 0;
+  renderStackColumn();
+  if (scroll) scrollToSelected({ smooth: !switched });
   renderDetailPane();
 }
 
@@ -255,12 +297,17 @@ function scrollToSegment(id) {
 
 document.addEventListener('click', (e) => {
   const t = e.target;
-  const row = t.closest('.row');
-  if (row) return select(row.dataset.id);
+  const block = t.closest('.blk-row[data-key]');
+  if (block) return select(block.dataset.key, { scroll: false });
   const go = t.closest('[data-go]');
-  if (go) {
-    select(go.dataset.go);
-    return $list.querySelector('.row.selected')?.scrollIntoView({ block: 'nearest' });
+  if (go) return select(go.dataset.go);
+  const convTab = t.closest('[data-conv]');
+  if (convTab) {
+    // Keep the selection if it's in that conversation, else select the
+    // conversation's latest request.
+    const conv = convs.find((c) => c.name === convTab.dataset.conv);
+    const item = byKey.get(state.selected);
+    if (conv) return select(item?.conv === conv ? item.ex.key : stacks.get(conv).chain.at(-1).ex.key);
   }
   const target = t.closest('[data-target]');
   if (target) return scrollToSegment(target.dataset.target);
@@ -289,26 +336,17 @@ document.addEventListener('click', (e) => {
   }
 });
 
-document.addEventListener('change', (e) => {
-  if (e.target.id === 'hide-side') {
-    state.hideSide = e.target.checked;
-    savePrefs();
-    if (state.hideSide && byKey.get(state.selected)?.cls.kind !== 'main') state.selected = defaultSelection();
-    render();
-  }
-});
-
-// Up and down arrows move through the list.
+// Up and down arrows move along the conversation's chain of requests.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   if (e.target.closest?.('input, textarea, select, dialog')) return;
-  const keys = [...$list.querySelectorAll('.row')].map((r) => r.dataset.id);
-  const i = keys.indexOf(state.selected);
-  const j = e.key === 'ArrowDown' ? i + 1 : i - 1;
-  if (j >= 0 && j < keys.length) {
+  const stack = stacks.get(currentConv());
+  const range = stack?.ranges.get(byKey.get(state.selected));
+  if (!range) return;
+  const next = stack.chain[range.index + (e.key === 'ArrowDown' ? 1 : -1)];
+  if (next) {
     e.preventDefault();
-    select(keys[j]);
-    $list.querySelector('.row.selected')?.scrollIntoView({ block: 'nearest' });
+    select(next.ex.key);
   }
 });
 

@@ -29,8 +29,6 @@ const link = (key, text) => `<a class="go" data-go="${esc(key)}">${text}</a>`;
 
 // Text longer than this is shown in a scrolling box.
 const LONG_TEXT = 3000;
-// The list shows at most this many squares per row.
-const STRIP_MAX = 60;
 
 const KIND_TITLE = {
   u: 'Your prompt',
@@ -59,20 +57,15 @@ function toolNameFor(id, item) {
 // Message strip
 // ---------------------------------------------------------------------------
 
-export function strip(item, { big = false } = {}) {
-  const messages = item.request.messages;
-  const from = big ? 0 : Math.max(0, messages.length - STRIP_MAX);
-  const squares = messages
-    .slice(from)
-    .map((m, j) => {
-      const i = from + j;
+export function strip(item) {
+  const squares = item.request.messages
+    .map((m, i) => {
       const k = msgKind(m);
       const isNew = i >= item.newFrom;
       return `<span class="sq ${k}${isNew ? ' new' : ''}" title="Message ${i + 1}: ${KIND_TITLE[k]}${isNew ? ' (new)' : ''}">${k.toUpperCase()}</span>`;
     })
     .join('');
-  const more = from ? `<span class="sq-more" title="${from} earlier messages">+${from}</span>` : '';
-  return `<div class="strip${big ? ' big' : ''}">${more}${squares}</div>`;
+  return `<div class="strip">${squares}</div>`;
 }
 
 const LEGEND = `<div class="legend">
@@ -333,15 +326,6 @@ function responseNote(item) {
   return notes.join('');
 }
 
-// The input total for a list row. Exact when the response reported usage. With
-// no usage (errors, pending requests) the row shows nothing, rather than an
-// estimate, to keep rows clean.
-function rowTokens(item) {
-  const usage = usageOf(item);
-  if (!usage) return '';
-  return `<span class="tok" title="${usage.input.toLocaleString('en-US')} input tokens">${formatTokens(usage.input)}</span>`;
-}
-
 // "79 output tokens · 52 thinking", or '' when the response has no usage.
 function outputUsage(item) {
   const usage = usageOf(item);
@@ -362,85 +346,210 @@ export function renderResponseMessage(item) {
 }
 
 // ---------------------------------------------------------------------------
-// List
+// Conversation stack
 // ---------------------------------------------------------------------------
 
-function summary(item) {
-  const newMsgs = item.request.messages.slice(item.newFrom).filter((m) => m.role !== 'system');
-  const lastNew = newMsgs[newMsgs.length - 1];
-  let left = '';
-  if (lastNew && msgKind(lastNew) === 't') {
-    const names = blocksOf(lastNew.content)
-      .filter((b) => b.type === 'tool_result')
-      .map((b) => toolNameFor(b.tool_use_id, item));
-    left = `<span>${esc([...new Set(names)].join(', '))} result</span>`;
-  } else if (lastNew?.role === 'user') {
-    const text = blocksOf(lastNew.content)
-      .filter((b) => b.type === 'text')
-      .map((b) => stripReminders(b.text ?? ''))
-      .filter(Boolean)
-      .join(' ');
-    left = `<span>“${esc(text.slice(0, 200))}”</span>`;
-  } else if (lastNew) {
-    left = '<span>history</span>';
-  }
+const ROLE = { tools: 'Tools', system: 'System prompt', u: 'You', a: 'Assistant', t: 'Tool result', s: 'System' };
 
-  let right;
-  const m = item.response.message;
-  if (item.ex.state === 'pending') right = 'waiting…';
-  else if (item.response.error || item.ex.state === 'error') right = 'error';
-  else if (!m) right = esc(item.ex.state);
-  else {
-    const tools = [...new Set(m.content.filter((b) => b.type === 'tool_use').map((b) => b.name))];
-    right = tools.length ? `calls ${esc(tools.join(', '))}` : m.stop_reason === 'end_turn' ? 'replies' : esc(m.stop_reason ?? item.ex.state);
-  }
-  return `${left}${left ? '<span class="arrow">→</span>' : ''}<span class="reply">${right}</span>`;
+const shorten = (text, n) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+const textOf = (content) =>
+  content
+    .filter((b) => b.type === 'text')
+    .map((b) => b.text ?? '')
+    .join('\n');
+const resultText = (block) =>
+  blocksOf(block.content)
+    .map((b) => (b.type === 'text' ? b.text : b.type === 'image' ? '[image]' : ''))
+    .join('\n');
+const toolUses = (content) => content.filter((b) => b.type === 'tool_use' || b.type === 'server_tool_use');
+
+// A tool call in a few words: its name and what it works on, for example
+// "Read src/cli.js" or "Bash npm test".
+export function toolBrief(use) {
+  const input = use.input && typeof use.input === 'object' ? use.input : {};
+  let target = input.file_path ?? input.notebook_path ?? input.path ?? input.command ?? input.pattern ?? input.url ?? input.query ?? input.description ?? '';
+  target = String(target).split('\n')[0];
+  if (input.file_path || input.notebook_path) target = target.split('/').slice(-2).join('/');
+  return shorten(`${use.name ?? 'tool'}${target ? ` ${target}` : ''}`, 60);
 }
 
-const isNoise = (item) => item.cls.kind !== 'main';
+// Finds the tool call each tool result answers, across the whole stack.
+function toolCallIndex(stack) {
+  if (!stack.calls) {
+    stack.calls = new Map();
+    for (const b of stack.blocks) if (b.kind === 'a') for (const use of toolUses(b.content)) stack.calls.set(use.id, use);
+  }
+  return stack.calls;
+}
+
+const answeredCalls = (block, stack) =>
+  block.content
+    .filter((b) => b.type === 'tool_result')
+    .map((b) => toolCallIndex(stack).get(b.tool_use_id) ?? { name: 'unknown tool' });
+
+const hasAdded = (content) => textOf(content) !== stripReminders(textOf(content));
+
+// The short descriptor next to a card's role.
+function blockSub(block, stack) {
+  switch (block.kind) {
+    case 'tools':
+      return plural(block.content.length, 'definition');
+    case 'system':
+      return plural(block.content.length, 'block');
+    case 'u':
+      return stripReminders(textOf(block.content)) ? 'prompt' : 'context';
+    case 't':
+      return [...new Set(answeredCalls(block, stack).map((c) => c.name))].join(', ');
+    case 'a': {
+      const names = [...new Set(toolUses(block.content).map((u) => u.name))];
+      return names.length ? `calls ${names.join(', ')}` : 'answer';
+    }
+    default:
+      return 'system message';
+  }
+}
+
+// What the minimap's hover card says about a block, after its role.
+export function blockHint(block, stack) {
+  switch (block.kind) {
+    case 'tools':
+      return plural(block.content.length, 'definition');
+    case 'system':
+      return '';
+    case 'u': {
+      const text = stripReminders(textOf(block.content)).replace(/\s+/g, ' ');
+      return text ? `“${shorten(text, 40)}”` : 'context added by Claude Code';
+    }
+    case 't':
+      return answeredCalls(block, stack).map(toolBrief).join(', ');
+    case 'a': {
+      const uses = toolUses(block.content);
+      return uses.length ? `calls ${uses.map(toolBrief).join(', ')}` : 'answer';
+    }
+    default:
+      return 'system message';
+  }
+}
+
+function blockPreview(block) {
+  const faint = (text) => `<span class="faint">${text}</span>`;
+  switch (block.kind) {
+    case 'tools':
+      return esc(block.content.map((t) => t?.name ?? t?.type ?? '?').join(', '));
+    case 'system':
+      return esc(textOf(block.content).trim().split('\n')[0].slice(0, 300));
+    case 'u': {
+      const text = stripReminders(textOf(block.content));
+      if (!text) return faint('Context that Claude Code added');
+      return `${inline(text.slice(0, 300))}${hasAdded(block.content) ? ` ${faint('+ context from Claude Code')}` : ''}`;
+    }
+    case 't':
+      return esc(block.content.filter((b) => b.type === 'tool_result').map(resultText).join(' ').slice(0, 300));
+    case 'a': {
+      const parts = block.content
+        .map((b) => (b.type === 'text' ? inline((b.text ?? '').slice(0, 300)) : b.type === 'tool_use' || b.type === 'server_tool_use' ? `<span class="tu">⚙ ${esc(toolBrief(b))}</span>` : ''))
+        .filter(Boolean);
+      return parts.length ? parts.join(' ') : faint('Thinking');
+    }
+    default: {
+      const text = textOf(block.content).trim();
+      if (text) return esc(text.slice(0, 300));
+      const added = block.content.filter((b) => b.type === 'tool_addition').length;
+      return faint(added ? `${plural(added, 'tool')} added` : 'No text');
+    }
+  }
+}
+
+// Where the selected exchange's range puts a block: 'cur' for the blocks it
+// sent and the reply it generated, 'hist' for what it resent, and 'future'
+// for blocks added later. '' when nothing on the chain is selected.
+export function blockState(block, stack, selected) {
+  const sel = stack.ranges.get(selected);
+  if (!sel) return '';
+  if (block.item === selected) return 'cur';
+  return stack.ranges.get(block.item).index < sel.index ? 'hist' : 'future';
+}
+
+// The chain item whose key is selected, or null.
+const selectedItem = (stack, state) => stack.chain.find((it) => it.ex.key === state.selected) ?? null;
+
+function blockTitle(block) {
+  const { item } = block;
+  const req = `#${item.ex.id} · request ${item.turn}`;
+  if (block.inferred) return `Sent as history in ${req}. The response that generated it wasn’t found.`;
+  return `${block.kind === 'a' ? 'Generated by' : 'First sent in'} ${req}`;
+}
+
+// The conversation as a stack of cards, top to bottom in model order. Each
+// group of cards starts with the exchange it belongs to.
+export function renderStack(stack, state) {
+  if (!stack.blocks.length) return '<div class="empty">This conversation has no blocks to show.</div>';
+  const sel = selectedItem(stack, state);
+  const replyIndex = sel ? stack.ranges.get(sel).replyIndex : -1;
+  const max = Math.max(1, ...stack.blocks.map((b) => b.tokens));
+  let prevItem = null;
+  return `<div class="stack">${stack.blocks
+    .map((b, i) => {
+      const st = blockState(b, stack, sel);
+      const start = b.item !== prevItem;
+      prevItem = b.item;
+      const tag = st !== 'cur' ? '' : i === replyIndex ? '<span class="tag resp">response</span>' : '<span class="tag new">new</span>';
+      const gutter = start ? `<div class="gutter">#${b.item.ex.id}<span class="req"> · request ${b.item.turn}</span></div>` : '';
+      return `<div class="blk-row${st ? ` ${st}` : ''}${start ? ' gstart' : ''}" data-key="${esc(b.item.ex.key)}" data-block="${i}" title="${esc(blockTitle(b))}">
+        ${gutter}<div class="blk ${b.kind}">
+          <div class="blk-head"><span class="role">${ROLE[b.kind]}</span><span class="sub">${esc(blockSub(b, stack))}</span>${tag}<span class="tok" title="${b.tokens.toLocaleString('en-US')} tokens${b.reply ? '' : ' (estimated)'}">${b.reply ? '' : '≈'}${formatTokens(b.tokens)}</span></div>
+          <div class="blk-preview">${blockPreview(b)}</div>
+          <div class="blk-bar"><i style="width: ${((b.tokens / max) * 100).toFixed(2)}%"></i></div>
+        </div>
+      </div>`;
+    })
+    .join('')}</div>`;
+}
+
+// The tabs above the stack: one per conversation. A session usually has one
+// conversation, so then there's a plain heading instead.
+export function renderConvTabs(convs, stacks, state) {
+  const info = (conv) => {
+    const stack = stacks.get(conv);
+    return `${plural(stack.chain.length, 'request')} · ${formatTokens(stack.total)} tokens`;
+  };
+  if (convs.length === 0) return '';
+  if (convs.length === 1) return `<div class="conv-one"><b>Conversation</b><small>${info(convs[0])}</small></div>`;
+  return `<div class="conv-tabs">${convs
+    .map(
+      (conv) =>
+        `<button class="conv-tab${conv.name === state.conv ? ' active' : ''}" data-conv="${esc(conv.name)}"><b>${esc(conv.name)}</b><small>${info(conv)}</small></button>`,
+    )
+    .join('')}</div>`;
+}
 
 function stateChip(ex) {
   if (ex.state === 'complete' && (!ex.status || ex.status < 400)) return '';
   const label = ex.state === 'complete' ? ex.status : ex.state;
-  return `<span class="state-chip ${esc(ex.state)}">${esc(label)}</span>`;
+  return ` <span class="state-chip ${esc(ex.state)}">${esc(label)}</span>`;
 }
 
-export function renderList(items, state) {
-  const noise = items.filter(isNoise).length;
-  const visible = items
-    .slice()
-    .reverse()
-    .filter((it) => !(state.hideSide && isNoise(it)));
-  const rows = visible
-    .map((it) => {
-      const sel = state.selected === it.ex.key ? ' selected' : '';
-      const time = `<span class="time">${clock(it.ex.timestamp)}</span>`;
-      if (it.cls.kind !== 'main') {
-        const chip = it.cls.kind === 'side' ? '<span class="side-chip">Side call</span>' : `<span class="side-chip">${esc(it.ex.method)}</span>`;
-        return `<button class="row side${sel}" data-id="${esc(it.ex.key)}">
-          <div class="row-top"><span class="num">#${it.ex.id}</span>${chip}<span class="label">${esc(it.cls.label)}</span>${stateChip(it.ex)}${rowTokens(it)}${time}</div>
-        </button>`;
-      }
-      return `<button class="row main${sel}" data-id="${esc(it.ex.key)}">
-        <div class="row-top"><span class="num">#${it.ex.id}</span><span class="conv-chip">${convLabel(it)}</span>${stateChip(it.ex)}${rowTokens(it)}${time}</div>
-        <div class="row-summary">${summary(it)}</div>
-        ${strip(it)}
-      </button>`;
-    })
+// Under the stack: chips for the exchanges that aren't part of any
+// conversation, and notes about the session.
+export function renderSideCalls(items, state) {
+  const others = items.filter((it) => it.cls.kind !== 'main');
+  const chips = others
+    .map(
+      (it) =>
+        `<button class="side-link${it.ex.key === state.selected ? ' selected' : ''}" data-go="${esc(it.ex.key)}">#${it.ex.id} ${esc(it.cls.label)}${stateChip(it.ex)}</button>`,
+    )
     .join('');
-  const foot =
-    'Refresh to see new exchanges.' +
-    (state.skipped > 0 ? ` ${plural(state.skipped, 'file')} in this session couldn’t be read and ${state.skipped === 1 ? 'was' : 'were'} skipped.` : '');
-  const empty = state.session
-    ? 'No exchanges in this session.'
-    : 'Nothing recorded yet. Start Claude Code with <code>ANTHROPIC_BASE_URL</code> pointing at the proxy, then refresh.';
-  return `
-    <div class="list-head">
-      <span>${plural(items.length, 'exchange')} · newest first</span>
-      <label title="Hide ${plural(noise, 'side call or other request', 'side calls and other requests')}"><input type="checkbox" id="hide-side" ${state.hideSide ? 'checked' : ''}> Conversations only</label>
-    </div>
-    ${items.length ? rows : `<div class="empty">${empty}</div>`}
-    <div class="list-foot">${foot}</div>`;
+  const skipped =
+    state.skipped > 0 ? `<div>${plural(state.skipped, 'file')} in this session couldn’t be read and ${state.skipped === 1 ? 'was' : 'were'} skipped.</div>` : '';
+  return `${others.length ? `<div class="side-head">Not part of any conversation</div><div class="side-links">${chips}</div>` : ''}${skipped}`;
+}
+
+// What the stack column shows when the session has no conversation.
+export function renderNoStack(items, state) {
+  if (items.length) return '<div class="empty">This session has no conversation requests.</div>';
+  return state.session
+    ? '<div class="empty">No exchanges in this session.</div>'
+    : '<div class="empty">Nothing recorded yet. Start Claude Code with <code>ANTHROPIC_BASE_URL</code> pointing at the proxy, then refresh.</div>';
 }
 
 // The session column: one button per recorded session, newest activity first.
@@ -623,7 +732,7 @@ function viewSummary(item, state) {
       : `<p class="token-lesson">This request sends <b>${total} tokens</b>.</p>`;
   }
   lesson += cacheBar(usageOf(item));
-  lesson += strip(item, { big: true }) + LEGEND;
+  lesson += strip(item) + LEGEND;
   const tokNote = (value) => (tk ? ` <span class="tok-est">≈${formatTokens(value)} tokens</span>` : '');
 
   let unchanged = '';
