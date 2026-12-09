@@ -2,7 +2,7 @@
 // can render every view in Node. All captured text is escaped with `esc`.
 
 import { blocksOf, msgKind, stripReminders, systemBlocks } from './analysis.js';
-import { formatTokens, tickStep, usageOf } from './tokens.js';
+import { formatTokens, usageOf } from './tokens.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -278,14 +278,13 @@ const tokenLabel = (seg, suffix = '') =>
   seg ? `<span class="tok-est">≈${formatTokens(seg.tokens)}${suffix}</span>` : '';
 
 function renderMessage(msg, index, item, { markNew, segs }) {
-  const id = `seg-msg-${index}`;
   const isNew = index >= item.newFrom;
   const cls = [esc(msg.role), markNew && isNew ? 'is-new' : '', markNew && !isNew ? 'is-old' : ''].join(' ');
-  return `<div class="msg ${cls}" data-seg="${id}">
+  return `<div class="msg ${cls}">
     <div class="msg-head">
       <span class="role">${esc(msg.role)}</span>
       <span class="idx">message ${index + 1}</span>
-      ${tokenLabel(segs.get(id), ' tokens')}
+      ${tokenLabel(segs.get(`seg-msg-${index}`), ' tokens')}
       <span class="origin">${originOf(msg, index, item)}</span>
       ${markNew && isNew ? '<span class="badge-new">NEW</span>' : ''}
     </div>
@@ -602,58 +601,6 @@ export function tabsFor(item) {
   return tabs;
 }
 
-// --- Context minimap ---------------------------------------------------------
-
-const MINIMAP_COLOR = { tool: 'tool', system: 'system' };
-const MSG_COLOR = { u: 'user', a: 'assistant', t: 'tool', s: 'system' };
-const pct = (n) => `${Math.round(n * 1000) / 1000}%`;
-
-// The minimap: the whole context drawn to scale, top to bottom in model
-// order. Returns '' when the item has no breakdown to draw. Segment heights
-// are percentages of the bar, so CSS does the layout. Each segment and each
-// marker has data-target, the data-seg id of the element it scrolls to.
-export function renderMinimap(item) {
-  const t = item?.tokens;
-  if (!t || !t.segments?.length || !(t.total > 0)) return '';
-  const approx = t.exact === null || t.exact === undefined ? '≈' : '';
-
-  let before = 0;
-  const parts = [];
-  const markers = [];
-  for (const seg of t.segments) {
-    const color = seg.kind === 'msg' ? MSG_COLOR[seg.msgKind] ?? 'system' : MINIMAP_COLOR[seg.kind];
-    const faded = seg.kind === 'msg' && !seg.isNew;
-    const title = `${seg.label} · ≈${formatTokens(seg.tokens)} tokens`;
-    parts.push(
-      `<div class="mm-seg ${color}${faded ? ' faded' : ''}" data-target="${esc(seg.id)}" style="height: ${pct((seg.tokens / t.total) * 100)}" title="${esc(title)}"></div>`,
-    );
-    if (seg.kind === 'msg' && seg.isNew) {
-      markers.push(
-        `<div class="mm-marker ${color}" data-target="${esc(seg.id)}" style="top: ${pct((before / t.total) * 100)}" title="${esc(`New: ${title}`)}"></div>`,
-      );
-    }
-    before += seg.tokens;
-  }
-
-  let cache = '';
-  if (t.cacheBoundary != null && t.cacheBoundary > 0) {
-    const title = `Cached above: ${formatTokens(t.cacheBoundary)} tokens were read from the prompt cache`;
-    cache = `<div class="mm-cache" style="top: ${pct((t.cacheBoundary / t.total) * 100)}" title="${esc(title)}"><span>cached above</span></div>`;
-  }
-
-  // A scale down the left of the bar, at round intervals.
-  const step = tickStep(t.total);
-  const ticks = [];
-  for (let at = step; at < t.total; at += step) {
-    ticks.push(`<div class="mm-tick" style="top: ${pct((at / t.total) * 100)}"><span>${formatTokens(at)}</span></div>`);
-  }
-
-  return `<aside class="minimap" aria-label="Context minimap" title="${esc(`${approx}${formatTokens(t.total)} tokens in this request`)}">
-    <div class="mm-total">${approx}${formatTokens(t.total)}</div>
-    <div class="mm-bar">${ticks.join('')}<div class="mm-segs">${parts.join('')}</div>${markers.join('')}${cache}</div>
-  </aside>`;
-}
-
 export function renderDetail(item, state) {
   if (!item) return `<div class="detail-inner"><p class="muted">Select an exchange.</p></div>`;
   const tabs = tabsFor(item);
@@ -689,10 +636,7 @@ export function renderDetail(item, state) {
     usage ? `<span title="${usage.input.toLocaleString('en-US')} input tokens">${usageText}</span>` : '',
   ].join('');
 
-  const showMinimap = (tab === 'summary' || tab === 'request') && (item.cls.kind === 'main' || item.forkOf);
-  const minimap = showMinimap ? renderMinimap(item) : '';
-
-  const inner = `<div class="detail-inner">
+  return `<div class="detail-inner">
     <div class="detail-head"><h2>${title}</h2><div class="meta">${meta}</div></div>
     <div class="tabs" role="tablist">
       ${tabs.map(([k, label]) => `<button class="tab${tab === k ? ' active' : ''}" data-tab="${k}" role="tab" aria-selected="${tab === k}">${label}</button>`).join('')}
@@ -700,7 +644,6 @@ export function renderDetail(item, state) {
     ${explain}
     ${views[tab](item, state)}
   </div>`;
-  return minimap ? `<div class="detail-layout">${inner}${minimap}</div>` : inner;
 }
 
 // --- Summary -----------------------------------------------------------------
@@ -836,7 +779,7 @@ function viewRequest(item, state) {
   const sysHtml = sys.length
     ? sys
         .map(
-          (b, i) => `<div class="sysblock${!state.systemExpanded && isLong(b) ? ' collapsed' : ''}" data-seg="seg-system-${i}">
+          (b, i) => `<div class="sysblock${!state.systemExpanded && isLong(b) ? ' collapsed' : ''}">
             <div class="label">system[${i}] ${tokenLabel(segs.get(`seg-system-${i}`), ' tokens')}</div><pre>${esc(b.text ?? JSON.stringify(b))}</pre></div>`,
         )
         .join('') +
@@ -858,7 +801,7 @@ function viewRequest(item, state) {
             )
             .join('');
           const desc = t.description ?? '';
-          return `<details data-seg="seg-tool-${i}"><summary><span class="tname">${esc(t.name ?? t.type ?? '?')}</span>${tokenLabel(segs.get(`seg-tool-${i}`))}<span class="tdesc">${esc(desc.split('\n')[0])}</span></summary>
+          return `<details><summary><span class="tname">${esc(t.name ?? t.type ?? '?')}</span>${tokenLabel(segs.get(`seg-tool-${i}`))}<span class="tdesc">${esc(desc.split('\n')[0])}</span></summary>
             <div class="tbody"><p class="full">${esc(desc)}</p>
             ${rows ? `<table class="schema"><tr><th>Parameter</th><th>Type</th><th>Description</th></tr>${rows}</table>` : ''}</div></details>`;
         })

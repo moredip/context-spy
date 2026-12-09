@@ -161,7 +161,7 @@ export function contextBreakdown(item) {
 }
 
 // The minimap's viewport box: the part of the bar that matches what's visible
-// in the detail pane. Each entry in `segs` describes one segment that's on the
+// in the conversation stack. Each entry in `segs` describes one segment that's on the
 // page: `{ barTop, barHeight }` is its place in the bar, and `{ top, bottom }`
 // is its content's place on screen. For each segment, the visible fraction of
 // its content maps to the same fraction of its place in the bar. The box runs
@@ -183,16 +183,4 @@ export function viewportBox(segs, visibleTop, visibleBottom, minHeight = 4) {
   if (end - start >= minHeight) return { top: start, height: end - start };
   const mid = (start + end) / 2;
   return { top: mid - minHeight / 2, height: minHeight };
-}
-
-// The interval between scale ticks on the minimap: the smallest round step
-// (1, 2 or 5 times a power of ten, from 1k up) that gives at most `maxTicks`
-// ticks between the top and `total`. 57k gives 10k, and 180k gives 50k.
-export function tickStep(total, maxTicks = 5) {
-  for (let magnitude = 1000; ; magnitude *= 10) {
-    for (const m of [1, 2, 5]) {
-      const step = m * magnitude;
-      if (Math.floor(total / step) <= maxTicks) return step;
-    }
-  }
 }

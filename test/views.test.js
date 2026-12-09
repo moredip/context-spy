@@ -8,7 +8,6 @@ import {
   renderContextMap,
   renderConvTabs,
   renderDetail,
-  renderMinimap,
   renderNoStack,
   renderSessions,
   renderSideCalls,
@@ -271,18 +270,6 @@ test('the Request tab lists tools, system, then messages, with token labels', as
   assert.match(html, /<span class="tname">[^<]*<\/span><span class="tok-est">≈/);
 });
 
-test('every segment has a matching data-seg anchor on the Request tab', async () => {
-  const items = analyze(await loadSampleCapture());
-  for (const item of items.filter((i) => i.tokens)) {
-    const html = renderDetail(item, { ...baseState, tab: 'request' });
-    const anchors = [...html.matchAll(/data-seg="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(anchors.sort(), item.tokens.segments.map((s) => s.id).sort(), `#${item.ex.id}`);
-  }
-  const main = items.find((i) => i.tokens && i.cls.kind === 'main');
-  const summary = renderDetail(main, { ...baseState, tab: 'summary' });
-  assert.match(summary, /data-seg="seg-msg-\d+"/);
-});
-
 test('a heavily scaled estimate adds a note', async () => {
   const items = analyze(await loadSampleCapture());
   const item = items.find((i) => i.tokens);
@@ -336,67 +323,6 @@ test('the Summary tab gives the token lesson and per-line token counts', async (
   } finally {
     follow.tokens = original;
   }
-});
-
-test('renderMinimap draws one segment per breakdown segment, to scale', async () => {
-  const items = analyze(await loadSampleCapture());
-  const item = items[6];
-  const html = renderMinimap(item);
-  const { segments, total } = item.tokens;
-  const segs = [...html.matchAll(/class="mm-seg [^"]*" data-target="([^"]+)" style="height: ([\d.]+)%"/g)];
-  assert.deepEqual(segs.map((m) => m[1]), segments.map((s) => s.id));
-  const sum = segs.reduce((a, m) => a + Number(m[2]), 0);
-  assert.ok(Math.abs(sum - 100) < 0.1, `heights sum to ${sum}`);
-  assert.match(html, new RegExp(`<div class="mm-total">${item.tokens.exact === null ? '≈' : ''}${formatTokens(total)}</div>`));
-  assert.match(html, /title="\[\d+\] tool result · ≈[\d.]+k? tokens"/);
-});
-
-test('renderMinimap marks each new message and the cache boundary', async () => {
-  const items = analyze(await loadSampleCapture());
-  const item = items[6];
-  const html = renderMinimap(item);
-  const newMsgs = item.tokens.segments.filter((s) => s.kind === 'msg' && s.isNew);
-  assert.ok(newMsgs.length > 0);
-  const markers = [...html.matchAll(/class="mm-marker [^"]*" data-target="([^"]+)" style="top: ([\d.]+)%"/g)];
-  assert.deepEqual(markers.map((m) => m[1]), newMsgs.map((s) => s.id));
-  // The first new message's marker sits after everything before it.
-  const before = item.tokens.segments.slice(0, item.tokens.segments.indexOf(newMsgs[0])).reduce((a, s) => a + s.tokens, 0);
-  assert.ok(Math.abs(Number(markers[0][2]) - (before / item.tokens.total) * 100) < 0.01);
-  assert.ok(item.tokens.cacheBoundary > 0);
-  assert.match(html, /class="mm-cache" style="top: [\d.]+%"[^>]*title="Cached above/);
-  assert.match(html, /cached above/);
-});
-
-test('renderMinimap omits the cache line without a boundary, and returns nothing without segments', async () => {
-  const items = analyze(await loadSampleCapture());
-  const item = { ...items[6], tokens: { ...items[6].tokens, cacheBoundary: null } };
-  assert.doesNotMatch(renderMinimap(item), /mm-cache/);
-  assert.equal(renderMinimap({ tokens: null }), '');
-  assert.equal(renderMinimap({ tokens: { segments: [], total: 0 } }), '');
-});
-
-test('the minimap is on the Summary and Request tabs of conversation requests only', async () => {
-  const items = analyze(await loadSampleCapture());
-  const main = items[6];
-  for (const tab of ['summary', 'request']) assert.match(renderDetail(main, { ...baseState, tab }), /class="minimap"/, tab);
-  for (const tab of ['response', 'raw']) assert.doesNotMatch(renderDetail(main, { ...baseState, tab }), /class="minimap"/, tab);
-  // A side call that resends a conversation has one; others don't.
-  const forks = items.filter((it) => it.cls.kind === 'side' && it.forkOf);
-  assert.ok(forks.length > 0);
-  for (const it of forks) assert.match(renderDetail(it, { ...baseState, tab: 'request' }), /class="minimap"/);
-  for (const it of items.filter((it) => it.cls.kind !== 'main' && !it.forkOf)) {
-    for (const [tab] of tabsFor(it)) assert.doesNotMatch(renderDetail(it, { ...baseState, tab }), /class="minimap"/, `#${it.ex.id} ${tab}`);
-  }
-});
-
-test('renderMinimap draws a scale at round intervals', () => {
-  const item = { tokens: { segments: [{ id: 'seg-msg-0', kind: 'msg', msgKind: 'u', label: '[0] your prompt', tokens: 57_000, isNew: true }], total: 57_000, exact: 57_000, cacheBoundary: null } };
-  const ticks = [...renderMinimap(item).matchAll(/class="mm-tick" style="top: ([\d.]+)%"><span>([^<]+)<\/span>/g)];
-  assert.deepEqual(
-    ticks.map((m) => m[2]),
-    ['10k', '20k', '30k', '40k', '50k'],
-  );
-  assert.equal(Number(ticks[0][1]).toFixed(2), ((10 / 57) * 100).toFixed(2));
 });
 
 test('the stack foot mentions skipped files', async () => {
