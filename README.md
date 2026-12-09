@@ -62,22 +62,45 @@ nothing to install.
 
 The column on the left lists your recorded sessions, newest activity first.
 Each row shows the session's first prompt, the time of its last activity, and
-its number of exchanges. Click a session to see its exchanges in the request
-list next to it.
+its number of exchanges. Click a session to see its conversation next to it.
 
-The request list shows every request in the selected session, newest first.
-Conversation requests are numbered, for example "Request 3". A session
-usually has one conversation, but a subagent or a compaction starts a new
-one. When a session has more than one, each request also names its
-conversation, for example "Conversation B · request 3". Requests that aren't
-conversation turns are labeled as side calls, such as title generation and
-prompt suggestions. To hide them, select **Conversations only**.
+The middle column shows the conversation as a stack of blocks, as it stands
+at its latest request. The tool definitions come first, then the system
+prompt, then one block per message, then the latest response. Each block
+shows its role, a short description, a preview, and its token count. Blocks
+are grouped by the exchange they came from, for example "#5 · request 2":
 
-Click a conversation request to open its **Summary** tab. It shows that
-Claude Code resends the whole conversation on every request, which parts are
-unchanged since the previous request, and which messages are new. The other
-tabs show the decoded request, the response rebuilt from the stream, and the
-raw bodies.
+- A prompt or tool result belongs to the exchange that first sent it.
+- An assistant reply belongs to the exchange whose response generated it,
+  not to the next request, which only resends it.
+
+Click a block to open its exchange. The stack highlights the blocks that the
+exchange sent, marked **NEW**, and the reply it generated, marked
+**RESPONSE**. Blocks above them are the history the exchange resent, and
+faded blocks below them were added later. The conversation only grows at the
+bottom, and each request resends everything above its own blocks. To move
+along the conversation's requests, press the up and down arrow keys.
+
+A session usually has one conversation, but a subagent or a compaction starts
+a new one. When a session has more than one, a tab above the stack selects
+each conversation. Requests that aren't conversation turns, such as title
+generation and prompt suggestions, are listed under the stack. If a request
+was retried, the stack shows only the requests that led to the latest one.
+
+A thin minimap runs down the left of the stack. It shows every block to scale
+with its tokens:
+
+- The selected exchange's blocks are wider, and dashed lines connect them to
+  their cards.
+- A box shows the part of the conversation that's on screen.
+- Hold the pointer over the minimap to see what a block is, for example
+  "Tool result · Read src/cli.js". Click it to select that block's exchange.
+
+The detail pane on the right shows the selected exchange. Its **Summary** tab
+shows that Claude Code resends the whole conversation on every request,
+which parts are unchanged since the previous request, and which messages are
+new. The other tabs show the decoded request, the response rebuilt from the
+stream, and the raw bodies.
 
 The **Request** tab lists the request in the order the model reads it: tools,
 then the system prompt, then messages. This is also the order of the prompt
@@ -88,8 +111,8 @@ cache prefix.
 Some token numbers are exact, and some are estimates:
 
 - **Exact:** the totals. The `usage` object in the response reports them, and
-  session-xray shows them as they are. The request list shows each request's
-  total input, such as `57k`. The detail header breaks it down, for example
+  session-xray shows them as they are. The detail header shows each request's
+  total input and breaks it down, for example
   `57k in · 32 out · 57k from cache`. The response shows its output tokens
   and thinking tokens.
 - **Estimated:** the size of each part. The API doesn't report a count per
@@ -108,22 +131,6 @@ lesson, for example "This request sends 57k tokens. Only ≈170 are new
 since #5." Below it, a bar splits the exact input total by what the prompt
 cache did with it: **Cache read**, **Cache write**, and **Not cached**. Each
 "Resent unchanged" line also shows how many tokens it resends.
-
-#### Context minimap
-
-On the **Summary** and **Request** tabs, a minimap runs down the right side
-of the detail pane. It appears for conversation requests and for side calls
-that resend a conversation. It shows the whole context to scale, with the
-same colors as the message strip. On the minimap:
-
-- Markers show the new messages.
-- A dashed "cached above" line shows how much of the context the prompt cache
-  served.
-- A box shows the part of the context that's on screen.
-
-To jump to a part of the context, click it on the minimap. If that part isn't
-on the current tab, the minimap switches to the **Request** tab, or shows
-earlier messages on **Summary**. The minimap is hidden on narrow screens.
 
 ### Recorded sessions
 

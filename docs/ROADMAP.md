@@ -70,10 +70,10 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
   conversation that started them.
 - Detecting compaction and showing what the context looked like before and
   after.
-- ~~Token counts~~ **Done.** The list, the detail header, and the response
-  show exact usage totals. The **Request** and **What's new** tabs show
-  estimated token counts for each part, and a context minimap shows the
-  whole context to scale. For details, see the
+- ~~Token counts~~ **Done.** The detail header and the response show exact
+  usage totals. The **Request** and **Summary** tabs and the conversation
+  stack show estimated token counts for each part, and a minimap beside the
+  stack shows the whole conversation to scale. For details, see the
   [README](../README.md#token-counts).
 - Cost estimates.
 - A chart of context size over time. The UI shows each request's token counts
@@ -137,15 +137,18 @@ into the sessions directory is possible if they turn out to matter.
 ### Link the message strip to the blocks
 
 The message strip at the top of the detail pane shows every block in the
-current exchange. Make each square a link that scrolls to its block, the way
-the context minimap does.
+current exchange. Make each square a link that scrolls to its block.
+
+This might no longer apply. The conversation stack already shows every block,
+and the detail pane's minimap, which this idea copied, is gone.
 
 ### Organize the UI around conversations
 
-The request list is flat, so exchanges from different conversations are
-mixed together. Instead, show a hierarchy: a list of conversations, and the
-exchanges within each one. This builds on grouping requests into sessions,
-which is in the deferred list for v0.1.
+**Status:** Done.
+
+The exchange list is replaced by a conversation stack: one tab per
+conversation, and the conversation's blocks, grouped by the exchange that
+added them. For details, see [Read the traffic](../README.md#read-the-traffic).
 
 ### Merge request and response into one tab
 
