@@ -528,6 +528,28 @@ export function renderDetail(item, state) {
 
 // --- Summary -----------------------------------------------------------------
 
+// A bar that splits the request's input tokens by what the prompt cache did
+// with them, from the exact usage the response reported. The parts are in
+// prompt order: the cache read covers the start of the context, the cache
+// write comes next, and uncached tokens come last. Empty when the response
+// has no usage.
+const CACHE_PARTS = [
+  ['cacheRead', 'read', 'Cache read', 'read from the prompt cache'],
+  ['cacheWrite', 'write', 'Cache write', 'written to the prompt cache for later requests'],
+  ['uncached', 'none', 'Not cached', 'processed without the prompt cache'],
+];
+
+export function cacheBar(usage) {
+  if (!usage || usage.input === 0) return '';
+  const parts = CACHE_PARTS.filter(([key]) => usage[key] > 0);
+  const segs = parts.map(([key, cls, , hint]) => {
+    const title = `${usage[key].toLocaleString('en-US')} tokens ${hint}`;
+    return `<div class="cache-seg ${cls}" style="flex-grow: ${usage[key]}" title="${esc(title)}"></div>`;
+  });
+  const legend = parts.map(([key, cls, label]) => `<span><i class="${cls}"></i>${label} <b>${formatTokens(usage[key])}</b></span>`);
+  return `<div class="cache-stats"><div class="cache-bar">${segs.join('')}</div><div class="legend">${legend.join('')}</div></div>`;
+}
+
 function viewSummary(item, state) {
   const msgs = item.request.messages;
   const n = msgs.length;
@@ -554,6 +576,7 @@ function viewSummary(item, state) {
       ? `<p class="token-lesson">This request sends <b>${total} tokens</b>. Only <b>≈${formatTokens(sumOf((s) => s.isNew))}</b> are new since ${link(prev.ex.key, `#${prev.ex.id}`)}.</p>`
       : `<p class="token-lesson">This request sends <b>${total} tokens</b>.</p>`;
   }
+  lesson += cacheBar(usageOf(item));
   lesson += strip(item, { big: true }) + LEGEND;
   const tokNote = (value) => (tk ? ` <span class="tok-est">≈${formatTokens(value)} tokens</span>` : '');
 

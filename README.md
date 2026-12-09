@@ -102,7 +102,9 @@ context as a percentage of the context window.
 
 On the **Summary** tab, a sentence at the top turns the totals into a
 lesson, for example "This request sends 57k tokens. Only ≈170 are new
-since #5." Each "Resent unchanged" line also shows how many tokens it resends.
+since #5." Below it, a bar splits the exact input total by what the prompt
+cache did with it: **Cache read**, **Cache write**, and **Not cached**. Each
+"Resent unchanged" line also shows how many tokens it resends.
 
 #### Context minimap
 

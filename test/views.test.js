@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../src/ui/analysis.js';
-import { esc, renderDetail, renderList, renderMinimap, renderSessions, tabsFor } from '../src/ui/views.js';
+import { cacheBar, esc, renderDetail, renderList, renderMinimap, renderSessions, tabsFor } from '../src/ui/views.js';
 import { formatTokens } from '../src/ui/tokens.js';
 import { loadSampleCapture as loadRawSampleCapture } from './helpers.js';
 
@@ -36,6 +36,24 @@ test('the Summary tab explains what was resent', async () => {
   assert.match(html, /Messages 1–4 are the same as in #5/);
   // Only the new messages are shown by default.
   assert.doesNotMatch(html, /message 1</);
+  assert.match(html, /<div class="cache-bar"><div class="cache-seg read"/);
+});
+
+test('cacheBar splits input tokens by what the prompt cache did', () => {
+  const usage = (cacheRead, cacheWrite, uncached) => ({ input: cacheRead + cacheWrite + uncached, cacheRead, cacheWrite, uncached });
+  const all = cacheBar(usage(18_546, 37_869, 2));
+  assert.match(all, /<div class="cache-seg read" style="flex-grow: 18546" title="18,546 tokens read from the prompt cache"><\/div>/);
+  assert.match(all, /<div class="cache-seg write" style="flex-grow: 37869"/);
+  assert.match(all, /<div class="cache-seg none" style="flex-grow: 2"/);
+  assert.match(all, /Cache read <b>19k<\/b>.*Cache write <b>38k<\/b>.*Not cached <b>2<\/b>/);
+
+  // Parts with no tokens are left out.
+  const uncachedOnly = cacheBar(usage(0, 0, 7));
+  assert.doesNotMatch(uncachedOnly, /read|write/);
+  assert.match(uncachedOnly, /Not cached <b>7<\/b>/);
+
+  assert.equal(cacheBar(null), '');
+  assert.equal(cacheBar(usage(0, 0, 0)), '');
 });
 
 test('side calls explain why they are not part of the conversation', async () => {

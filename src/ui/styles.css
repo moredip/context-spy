@@ -567,6 +567,16 @@ a.go { color: var(--accent); cursor: pointer; }
 .lesson .legend i.old { background: var(--panel-2); border: 1px solid var(--border); }
 .lesson .changed-note { font-size: 13.5px; color: var(--muted); }
 
+/* Prompt cache split of the input tokens. */
+.cache-stats { margin: 0 0 14px; }
+.cache-bar { display: flex; height: 10px; border-radius: 3px; overflow: hidden; gap: 1px; background: var(--border); }
+.cache-seg { min-width: 3px; }
+.cache-seg.read, .lesson .legend i.read { background: var(--new); }
+.cache-seg.write, .lesson .legend i.write { background: var(--accent); }
+.cache-seg.none, .lesson .legend i.none { background: var(--faint); }
+.cache-stats .legend { margin-top: 6px; }
+.cache-stats .legend b { color: var(--text); font-weight: 600; }
+
 .msg.system { border-left-color: var(--system); }
 .msg.system .role { color: var(--system); }
 
