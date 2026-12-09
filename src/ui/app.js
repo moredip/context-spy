@@ -3,7 +3,7 @@
 
 import { analyze, conversationBlocks } from './analysis.js';
 import { viewportBox } from './tokens.js';
-import { esc, renderConvTabs, renderDetail, renderNoStack, renderSessions, renderSideCalls, renderStack, tabsFor } from './views.js';
+import { esc, renderContextMap, renderConvTabs, renderDetail, renderNoStack, renderSessions, renderSideCalls, renderStack, tabsFor } from './views.js';
 
 const PREFS_KEY = 'session-xray-prefs';
 const savedPrefs = (() => {
@@ -39,6 +39,9 @@ const $sessions = document.getElementById('sessions');
 const $stackHead = document.getElementById('stack-head');
 const $stackScroll = document.getElementById('stack-scroll');
 const $stackFoot = document.getElementById('stack-foot');
+const $cmap = document.getElementById('cmap');
+const $zoom = document.getElementById('zoom');
+const $tip = document.getElementById('cmap-tip');
 const $detail = document.getElementById('detail');
 const $source = document.getElementById('source');
 
@@ -153,7 +156,149 @@ function renderStackColumn() {
   $stackScroll.innerHTML = conv ? renderStack(stacks.get(conv), state) : renderNoStack(items, state);
   $stackScroll.scrollTop = top;
   $stackFoot.innerHTML = renderSideCalls(items, state);
+  renderMap();
 }
+
+// ---------------------------------------------------------------------------
+// Minimap
+// ---------------------------------------------------------------------------
+
+// Draws the minimap to fit the column's height, then the zoom lines.
+function renderMap() {
+  hideTip();
+  const stack = stacks.get(currentConv());
+  $cmap.hidden = !stack;
+  const style = getComputedStyle($cmap);
+  const height = $cmap.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  $cmap.innerHTML = stack ? renderContextMap(stack, state, height) : '';
+  updateZoom();
+}
+
+// Moves the viewport box to cover the part of the context that's on screen,
+// and draws the dashed zoom lines from the selected segments to the
+// selected cards.
+function updateZoom() {
+  const line = $cmap.querySelector('.cmap-line');
+  if (!line) return ($zoom.innerHTML = '');
+  const segEls = [...line.querySelectorAll('.cmap-seg')];
+  const cards = [...$stackScroll.querySelectorAll('.blk-row .blk')];
+  const view = $stackScroll.getBoundingClientRect();
+  const lineTop = line.getBoundingClientRect().top;
+
+  const parts = [];
+  cards.forEach((card, i) => {
+    const seg = segEls[i]?.getBoundingClientRect();
+    const r = card.getBoundingClientRect();
+    if (seg) parts.push({ top: r.top, bottom: r.bottom, barTop: seg.top - lineTop, barHeight: seg.height });
+  });
+  const box = line.querySelector('.cmap-view');
+  const v = viewportBox(parts, view.top, view.bottom, 6);
+  box.hidden = !v;
+  if (v) {
+    box.style.top = `${v.top - 2}px`;
+    box.style.height = `${v.height + 4}px`;
+  }
+
+  const curSegs = segEls.filter((s) => s.classList.contains('cur'));
+  const curCards = [...$stackScroll.querySelectorAll('.blk-row.cur .blk')];
+  if (!curSegs.length || !curCards.length) return ($zoom.innerHTML = '');
+  const base = $zoom.getBoundingClientRect();
+  const s1 = curSegs[0].getBoundingClientRect();
+  const s2 = curSegs[curSegs.length - 1].getBoundingClientRect();
+  const c1 = curCards[0].getBoundingClientRect();
+  const c2 = curCards[curCards.length - 1].getBoundingClientRect();
+  const clamp = (y) => Math.min(Math.max(y, view.top), view.bottom);
+  const mx = s1.right - base.left + 3;
+  const cx = c1.left - base.left - 1;
+  const mTop = s1.top - base.top;
+  const mBot = s2.bottom - base.top;
+  const cTop = clamp(c1.top) - base.top;
+  const cBot = clamp(c2.bottom) - base.top;
+  $zoom.innerHTML = `<polygon class="fan" points="${mx},${mTop} ${cx},${cTop} ${cx},${cBot} ${mx},${mBot}"/>
+    <line x1="${mx}" y1="${mTop}" x2="${cx}" y2="${cTop}"/><line x1="${mx}" y1="${mBot}" x2="${cx}" y2="${cBot}"/>`;
+}
+
+// Scrolling and resizing fire often, so redraw at most once a frame.
+let zoomFrame = 0;
+function scheduleZoom() {
+  if (zoomFrame) return;
+  zoomFrame = requestAnimationFrame(() => {
+    zoomFrame = 0;
+    updateZoom();
+  });
+}
+$stackScroll.addEventListener('scroll', scheduleZoom, { passive: true });
+let resizeFrame = 0;
+window.addEventListener('resize', () => {
+  if (resizeFrame) return;
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = 0;
+    renderMap();
+  });
+});
+
+// Many segments are 1px tall, so the hover card and clicks go to the
+// segment nearest the pointer, within 12px.
+function nearestSegment(y) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const seg of $cmap.querySelectorAll('.cmap-seg')) {
+    const r = seg.getBoundingClientRect();
+    const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+    if (d < bestDist) [best, bestDist] = [seg, d];
+  }
+  return bestDist <= 12 ? best : null;
+}
+
+function setHover(seg) {
+  $cmap.querySelectorAll('.cmap-seg.hover').forEach((s) => s !== seg && s.classList.remove('hover'));
+  seg?.classList.add('hover');
+}
+
+let tipBlock = null;
+// Shows the hover card for a segment at the pointer's height `y`.
+function showTip(seg, y) {
+  setHover(seg);
+  if (tipBlock !== seg.dataset.block) {
+    tipBlock = seg.dataset.block;
+    const kind = seg.classList[1];
+    $tip.className = `cmap-tip ${kind}`;
+    const hint = seg.dataset.hint;
+    $tip.innerHTML = `<span class="role">${esc(seg.dataset.role)}</span>${hint ? `<span class="sub">${esc(hint)}</span>` : ''}`;
+    $tip.hidden = false;
+  }
+  const body = $tip.parentElement.getBoundingClientRect();
+  const top = y - body.top - $tip.offsetHeight / 2;
+  $tip.style.top = `${Math.min(Math.max(top, 4), body.height - $tip.offsetHeight - 4)}px`;
+}
+
+function hideTip() {
+  tipBlock = null;
+  $tip.hidden = true;
+  setHover(null);
+}
+
+$cmap.addEventListener('mousemove', (e) => {
+  const seg = nearestSegment(e.clientY);
+  if (seg) showTip(seg, e.clientY);
+  else hideTip();
+});
+$cmap.addEventListener('mouseleave', hideTip);
+// Clicking the minimap selects the nearest block's exchange and scrolls the
+// stack to that block.
+$cmap.addEventListener('click', (e) => {
+  const seg = nearestSegment(e.clientY);
+  const block = seg && $stackScroll.querySelector(`.blk-row[data-block="${seg.dataset.block}"]`);
+  if (!block) return;
+  select(block.dataset.key, { scroll: false });
+  $stackScroll.querySelector(`.blk-row[data-block="${seg.dataset.block}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
+// Hovering a card widens its segment.
+$stackScroll.addEventListener('mouseover', (e) => {
+  const row = e.target.closest('.blk-row');
+  setHover(row ? $cmap.querySelector(`.cmap-seg[data-block="${row.dataset.block}"]`) : null);
+});
+$stackScroll.addEventListener('mouseleave', () => setHover(null));
 
 // Scrolls the stack so the selected exchange's group of blocks is in view.
 function scrollToSelected({ smooth = true } = {}) {

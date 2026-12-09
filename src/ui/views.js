@@ -506,6 +506,28 @@ export function renderStack(stack, state) {
     .join('')}</div>`;
 }
 
+// The minimap left of the stack: one segment per block, top to bottom,
+// with heights in pixels to scale with tokens. `height` is the space the
+// segments have. Segments are 1px apart, and each is at least 1px tall so
+// that small blocks stay visible; the rest of the height is shared by
+// tokens. Each segment carries its block index, role and hover hint.
+export function renderContextMap(stack, state, height) {
+  const n = stack.blocks.length;
+  if (!n || !(height > 0)) return '';
+  const sel = selectedItem(stack, state);
+  const usable = Math.max(0, height - (n - 1));
+  const floor = usable >= n ? 1 : usable / n;
+  const share = usable - floor * n;
+  const segs = stack.blocks
+    .map((b, i) => {
+      const h = floor + (stack.total > 0 ? (b.tokens / stack.total) * share : 0);
+      const st = blockState(b, stack, sel);
+      return `<div class="cmap-seg ${b.kind}${st ? ` ${st}` : ''}" data-block="${i}" data-role="${esc(ROLE[b.kind])}" data-hint="${esc(blockHint(b, stack))}" style="height: ${Math.round(h * 100) / 100}px"></div>`;
+    })
+    .join('');
+  return `<div class="cmap-line">${segs}<div class="cmap-view" hidden></div></div>`;
+}
+
 // The tabs above the stack: one per conversation. A session usually has one
 // conversation, so then there's a plain heading instead.
 export function renderConvTabs(convs, stacks, state) {

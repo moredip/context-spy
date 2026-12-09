@@ -5,6 +5,7 @@ import {
   blockHint,
   cacheBar,
   esc,
+  renderContextMap,
   renderConvTabs,
   renderDetail,
   renderMinimap,
@@ -181,6 +182,24 @@ test('the stack shows no highlight for a request off the chain', () => {
   const stack = conversationBlocks(items[0].conv);
   assert.doesNotMatch(renderStack(stack, { ...baseState, selected: 'k2' }), /blk-row (cur|hist|future)/);
   assert.match(renderStack(stack, { ...baseState, selected: 'k3' }), /blk-row cur/);
+});
+
+test('renderContextMap draws one segment per block, to scale, filling the height', async () => {
+  const { stack } = await sampleStack();
+  const html = renderContextMap(stack, { ...baseState, selected: 'k5' }, 400);
+  const segs = [...html.matchAll(/<div class="cmap-seg (\w+) ?(\w*)" data-block="(\d+)" data-role="([^"]+)" data-hint="([^"]*)" style="height: ([\d.]+)px">/g)];
+  assert.equal(segs.length, stack.blocks.length);
+  const heights = segs.map((m) => Number(m[6]));
+  const sum = heights.reduce((a, h) => a + h, 0) + (segs.length - 1);
+  assert.ok(Math.abs(sum - 400) < 0.1, `heights and gaps sum to ${sum}`);
+  assert.ok(heights.every((h) => h >= 1));
+  // The tool definitions are the biggest block, so the tallest segment.
+  assert.equal(heights.indexOf(Math.max(...heights)), 0);
+  assert.deepEqual(segs.map((m) => m[2]), ['hist', 'hist', 'hist', 'hist', 'hist', 'cur', 'cur', 'future', 'future']);
+  assert.deepEqual(segs.slice(0, 2).map((m) => [m[1], m[4], m[5]]), [['tools', 'Tools', '13 definitions'], ['system', 'System prompt', '']]);
+  assert.match(html, /<div class="cmap-view" hidden><\/div>/);
+  assert.equal(renderContextMap(stack, baseState, 0), '');
+  assert.equal(renderContextMap({ blocks: [], total: 0 }, baseState, 400), '');
 });
 
 test('blockHint says what each block is in a few words', async () => {
