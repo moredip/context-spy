@@ -68,16 +68,20 @@ export function firstPromptOf(exchange) {
     return null;
   }
   if (classify(exchange, request).kind !== 'main') return null;
-  const msg = request.messages.find((m) => msgKind(m) === 'u');
-  if (!msg) return null;
-  const text = stripReminders(
-    blocksOf(msg.content)
-      .filter((b) => b.type === 'text')
-      .map((b) => b.text ?? '')
-      .join('\n'),
-  )
-    .replace(/\s+/g, ' ')
-    .trim();
+  // Skip messages that are only a local command, such as /clear.
+  const text = request.messages
+    .filter((m) => msgKind(m) === 'u')
+    .map((m) =>
+      stripReminders(
+        blocksOf(m.content)
+          .filter((b) => b.type === 'text')
+          .map((b) => b.text ?? '')
+          .join('\n'),
+      )
+        .replace(/\s+/g, ' ')
+        .trim(),
+    )
+    .find(Boolean);
   if (!text) return null;
   return text.length > PROMPT_MAX ? `${text.slice(0, PROMPT_MAX)}…` : text;
 }

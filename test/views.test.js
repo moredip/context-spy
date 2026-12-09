@@ -318,3 +318,34 @@ test('renderSessions escapes prompts and ids', () => {
 test('renderSessions shows an empty state', () => {
   assert.match(renderSessions([], { session: null }), /Nothing recorded yet\./);
 });
+
+test('a local command renders as collapsed sections, like a system reminder', () => {
+  const content = [
+    { type: 'text', text: '<local-command-caveat>The command below was run directly in Claude Code.</local-command-caveat>\n' },
+    {
+      type: 'text',
+      text: '<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>\n',
+    },
+    { type: 'text', text: '<local-command-stdout></local-command-stdout>\n' },
+    { type: 'text', text: 'Fix the bug' },
+  ];
+  const items = analyze(
+    withKeys({
+      exchanges: [
+        {
+          id: 1,
+          method: 'POST',
+          path: '/v1/messages',
+          requestBody: JSON.stringify({ tools: [{ name: 'Read' }], messages: [{ role: 'user', content }] }),
+        },
+      ],
+    }),
+  );
+  const html = renderDetail(items[0], { ...baseState, tab: 'request' });
+  assert.match(html, /<summary><b>&lt;local-command-caveat&gt;<\/b> · a note that the next part is a command you ran/);
+  assert.match(html, /<summary><b>&lt;command-name&gt;<\/b> · you ran <code>\/clear<\/code> in Claude Code<\/summary><pre>&lt;command-name&gt;\/clear/);
+  assert.match(html, /<summary><b>&lt;local-command-stdout&gt;<\/b> · the command had no output<\/summary><pre class="muted">\(empty\)<\/pre>/);
+  assert.match(html, /<div class="text block">Fix the bug<\/div>/);
+  assert.match(html, /A command you ran in Claude Code, plus your prompt/);
+  assert.doesNotMatch(html, /<div class="text block">[^<]*&lt;command/);
+});

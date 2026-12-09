@@ -80,19 +80,36 @@ const LEGEND = `<div class="legend">
 // Content blocks
 // ---------------------------------------------------------------------------
 
-// Splits text into plain parts and <system-reminder> parts.
-function splitReminders(text) {
+// Sections that Claude Code adds to a user message. A local command, such as
+// /clear, is recorded as a caveat, then the command (name, message and
+// arguments), then its output.
+const ADDED_RE = new RegExp(
+  [
+    '<(system-reminder|local-command-caveat|local-command-stdout|local-command-stderr)>([\\s\\S]*?)<\\/\\1>',
+    '<command-name>([\\s\\S]*?)<\\/command-name>(?:\\s*<command-message>[\\s\\S]*?<\\/command-message>)?(?:\\s*<command-args>([\\s\\S]*?)<\\/command-args>)?',
+  ].join('|'),
+  'g',
+);
+
+// Splits text into plain parts and the parts Claude Code added. Added parts
+// are { type: 'added', tag, text }, where `text` is what's inside the tag,
+// or the whole command for a command.
+function splitAdded(text) {
   const parts = [];
-  const re = /<system-reminder>([\s\S]*?)<\/system-reminder>/g;
   let last = 0;
   let m;
-  while ((m = re.exec(text))) {
+  ADDED_RE.lastIndex = 0;
+  while ((m = ADDED_RE.exec(text))) {
     if (m.index > last) parts.push({ type: 'text', text: text.slice(last, m.index) });
-    parts.push({ type: 'reminder', text: m[1].trim() });
-    last = re.lastIndex;
+    if (m[1]) {
+      parts.push({ type: 'added', tag: m[1], text: m[2].trim() });
+    } else {
+      parts.push({ type: 'added', tag: 'command-name', name: m[3].trim(), args: (m[4] ?? '').trim(), text: m[0].replace(/\n\s+/g, '\n') });
+    }
+    last = ADDED_RE.lastIndex;
   }
   if (last < text.length) parts.push({ type: 'text', text: text.slice(last) });
-  return parts.filter((p) => p.type === 'reminder' || p.text.trim());
+  return parts.filter((p) => p.type === 'added' || p.text.trim());
 }
 
 function reminderTitle(text) {
@@ -102,11 +119,28 @@ function reminderTitle(text) {
   return 'context';
 }
 
+// The collapsed label for an added part, after its tag.
+function addedTitle(p) {
+  switch (p.tag) {
+    case 'system-reminder':
+      return `${esc(reminderTitle(p.text))}, added by Claude Code`;
+    case 'local-command-caveat':
+      return 'a note that the next part is a command you ran in Claude Code';
+    case 'command-name':
+      return `you ran <code>${esc([p.name, p.args].filter(Boolean).join(' '))}</code> in Claude Code`;
+    case 'local-command-stdout':
+      return p.text ? 'the command’s output' : 'the command had no output';
+    default:
+      return p.text ? 'the command’s errors' : 'the command had no errors';
+  }
+}
+
 function renderText(text) {
-  return splitReminders(text)
+  return splitAdded(text)
     .map((p) => {
-      if (p.type === 'reminder') {
-        return `<details class="reminder block"><summary><b>&lt;system-reminder&gt;</b> · ${esc(reminderTitle(p.text))}, added by Claude Code</summary><pre>${esc(p.text)}</pre></details>`;
+      if (p.type === 'added') {
+        const body = p.text ? `<pre>${esc(p.text)}</pre>` : '<pre class="muted">(empty)</pre>';
+        return `<details class="reminder block"><summary><b>&lt;${p.tag}&gt;</b> · ${addedTitle(p)}</summary>${body}</details>`;
       }
       const t = p.text.trim();
       return `<div class="text block${t.length > LONG_TEXT ? ' long' : ''}">${inline(t)}</div>`;
@@ -225,7 +259,12 @@ function originOf(msg, index, item) {
     if (blocks.some((b) => b.type === 'tool_removal')) return 'Claude Code announces tools that are no longer available';
     return 'Context that Claude Code adds as a system message';
   }
-  const hasReminder = blocks.some((b) => b.type === 'text' && /<system-reminder>/.test(b.text ?? ''));
+  const parts = blocks.filter((b) => b.type === 'text').flatMap((b) => splitAdded(b.text ?? ''));
+  const typed = parts.some((p) => p.type === 'text');
+  if (parts.some((p) => p.tag === 'command-name')) {
+    return typed ? 'A command you ran in Claude Code, plus your prompt' : 'A command you ran in Claude Code';
+  }
+  const hasReminder = parts.some((p) => p.tag === 'system-reminder');
   return hasReminder ? 'Your prompt, plus context that Claude Code added' : 'Your prompt';
 }
 

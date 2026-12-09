@@ -99,8 +99,15 @@ test('msgKind tells prompts, replies, tool results, and system messages apart', 
   assert.equal(msgKind({ role: 'system', content: 'env' }), 's');
 });
 
-test('stripReminders removes system-reminder sections', () => {
+test('stripReminders removes system-reminder and local-command-caveat sections', () => {
   assert.equal(stripReminders('<system-reminder>\nctx\n</system-reminder>\nHello'), 'Hello');
+  assert.equal(stripReminders('<local-command-caveat>Caveat: ignore this.</local-command-caveat>\nHello'), 'Hello');
+  assert.equal(
+    stripReminders(
+      '<command-name>/clear</command-name>\n  <command-message>clear</command-message>\n  <command-args></command-args>\n<local-command-stdout></local-command-stdout>\nHello',
+    ),
+    'Hello',
+  );
 });
 
 test('sessionIdOf reads the JSON user_id and the older string form', () => {

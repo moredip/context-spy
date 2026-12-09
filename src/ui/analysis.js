@@ -139,8 +139,12 @@ export function msgKind(msg) {
   return blocksOf(msg.content).some((b) => b.type === 'tool_result') ? 't' : 'u';
 }
 
-// Removes <system-reminder> sections, leaving what the user typed.
-export const stripReminders = (text) => text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim();
+// Removes the sections Claude Code adds to a user message, leaving what the
+// user typed: <system-reminder> context, and the record of a local command
+// such as /clear, which is a caveat, the command, and its output.
+const ADDED_TAGS = 'system-reminder|local-command-caveat|command-name|command-message|command-args|local-command-stdout|local-command-stderr';
+const ADDED_RE = new RegExp(`<(${ADDED_TAGS})>[\\s\\S]*?<\\/\\1>`, 'g');
+export const stripReminders = (text) => text.replace(ADDED_RE, '').trim();
 
 // Claude Code puts a JSON object with a session_id in metadata.user_id.
 // Older versions used a plain string that ended in `_session_<id>`.

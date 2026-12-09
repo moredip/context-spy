@@ -312,6 +312,23 @@ test('firstPromptOf strips reminders, collapses whitespace, and truncates', () =
     'Fix the bug',
   );
   assert.equal(firstPromptOf(exchange('<system-reminder>only this</system-reminder>')), null);
+  assert.equal(
+    firstPromptOf(exchange('<local-command-caveat>Caveat: ignore this.</local-command-caveat>\nFix the bug')),
+    'Fix the bug',
+  );
+  // A message that's only a local command is skipped.
+  const command = (name) => ({ role: 'user', content: `<command-name>${name}</command-name>\n<local-command-stdout>ok</local-command-stdout>` });
+  assert.equal(
+    firstPromptOf({
+      method: 'POST',
+      path: '/v1/messages',
+      requestBody: JSON.stringify({
+        tools: [{ name: 'Read' }],
+        messages: [command('/model'), { role: 'assistant', content: 'ok' }, { role: 'user', content: 'Fix the bug' }],
+      }),
+    }),
+    'Fix the bug',
+  );
 
   const long = firstPromptOf(exchange('a'.repeat(300)));
   assert.equal(long, `${'a'.repeat(120)}…`);
