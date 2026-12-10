@@ -184,3 +184,15 @@ export function viewportBox(segs, visibleTop, visibleBottom, minHeight = 4) {
   const mid = (start + end) / 2;
   return { top: mid - minHeight / 2, height: minHeight };
 }
+
+// The interval between scale ticks on the minimap: the smallest round step
+// (1, 2 or 5 times a power of ten, from 1k up) that gives at most `maxTicks`
+// ticks between the top and `total`. 57k gives 10k, and 180k gives 50k.
+export function tickStep(total, maxTicks = 5) {
+  for (let magnitude = 1000; ; magnitude *= 10) {
+    for (const m of [1, 2, 5]) {
+      const step = m * magnitude;
+      if (Math.floor(total / step) <= maxTicks) return step;
+    }
+  }
+}

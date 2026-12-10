@@ -88,7 +88,7 @@ generation and prompt suggestions, are listed under the stack. If a request
 was retried, the stack shows only the requests that led to the latest one.
 
 A thin minimap runs down the left of the stack. It shows every block to scale
-with its tokens:
+with its tokens, and ticks such as 50k and 100k mark the scale:
 
 - The selected exchange's blocks are wider, and dashed lines connect them to
   their cards.

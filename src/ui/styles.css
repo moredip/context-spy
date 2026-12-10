@@ -238,10 +238,30 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 .stack { padding: 10px 12px 16px 26px; position: relative; }
 
 /* The minimap: one segment per block, to scale with its tokens. */
-.cmap { flex: none; width: 30px; padding: 12px 0; position: relative; cursor: pointer; }
+.cmap { flex: none; width: 50px; padding: 12px 0; position: relative; cursor: pointer; }
 .cmap[hidden] { display: none; }
-.cmap-line { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; }
-.cmap-seg { flex: none; width: 3px; border-radius: 1.5px; background: var(--system); transition: width 0.12s, opacity 0.12s; }
+.cmap-line { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; padding-left: 30px; }
+/* A scale tick: a label at the left and a hairline that runs under the segments. */
+.cmap-tick {
+  position: absolute;
+  left: 0;
+  right: 4px;
+  height: 0;
+  border-top: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  pointer-events: none;
+}
+.cmap-tick span {
+  position: absolute;
+  left: 0;
+  width: 26px;
+  transform: translateY(-50%);
+  text-align: right;
+  font: 9px/1 var(--mono);
+  color: var(--muted);
+  background: var(--panel);
+  padding-right: 2px;
+}
+.cmap-seg { position: relative; z-index: 1; flex: none; width: 3px; border-radius: 1.5px; background: var(--system); transition: width 0.12s, opacity 0.12s; }
 .cmap-seg.u { background: var(--user); }
 .cmap-seg.a { background: var(--assistant); }
 .cmap-seg.t, .cmap-seg.tools { background: var(--tool); }
@@ -249,7 +269,7 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 .cmap-seg.cur, .cmap-seg.hover { width: 8px; border-radius: 3px; opacity: 1; }
 .cmap-view {
   position: absolute;
-  left: 4px;
+  left: 34px;
   right: 4px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--text) 7%, transparent);
@@ -259,7 +279,7 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 .cmap-view[hidden] { display: none; }
 .cmap-tip {
   position: absolute;
-  left: 38px;
+  left: 58px;
   z-index: 5;
   max-width: 320px;
   display: flex;

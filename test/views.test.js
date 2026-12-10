@@ -15,7 +15,7 @@ import {
   tabsFor,
   toolBrief,
 } from '../src/ui/views.js';
-import { formatTokens } from '../src/ui/tokens.js';
+import { formatTokens, tickStep } from '../src/ui/tokens.js';
 import { loadSampleCapture as loadRawSampleCapture } from './helpers.js';
 
 // Gives each exchange a key, as the server does.
@@ -399,4 +399,18 @@ test('a local command renders as collapsed sections, like a system reminder', ()
   assert.match(html, /<div class="text block">Fix the bug<\/div>/);
   assert.match(html, /A command you ran in Claude Code, plus your prompt/);
   assert.doesNotMatch(html, /<div class="text block">[^<]*&lt;command/);
+});
+
+test('renderContextMap marks round token counts on a scale', async () => {
+  const { stack } = await sampleStack();
+  const html = renderContextMap(stack, baseState, 400);
+  const ticks = [...html.matchAll(/<div class="cmap-tick" style="top: ([\d.]+)px"><span>([^<]+)<\/span><\/div>/g)];
+  assert.ok(ticks.length >= 2, `${ticks.length} ticks`);
+  const tops = ticks.map((m) => Number(m[1]));
+  assert.ok(tops.every((y, i) => y > 0 && y < 400 && (i === 0 || y - tops[i - 1] >= 30)));
+  // Labels count up in equal steps.
+  const step = tickStep(stack.total, Math.floor(400 / 60));
+  assert.deepEqual(ticks.map((m) => m[2]), ticks.map((_, i) => formatTokens(step * (i + 1))));
+  // A short minimap has fewer ticks.
+  assert.ok((renderContextMap(stack, baseState, 150).match(/cmap-tick/g) || []).length < ticks.length);
 });

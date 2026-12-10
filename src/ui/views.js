@@ -2,7 +2,7 @@
 // can render every view in Node. All captured text is escaped with `esc`.
 
 import { blocksOf, msgKind, stripReminders, systemBlocks } from './analysis.js';
-import { formatTokens, usageOf } from './tokens.js';
+import { formatTokens, tickStep, usageOf } from './tokens.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -517,14 +517,48 @@ export function renderContextMap(stack, state, height) {
   const usable = Math.max(0, height - (n - 1));
   const floor = usable >= n ? 1 : usable / n;
   const share = usable - floor * n;
+  const heights = stack.blocks.map((b) => floor + (stack.total > 0 ? (b.tokens / stack.total) * share : 0));
   const segs = stack.blocks
     .map((b, i) => {
-      const h = floor + (stack.total > 0 ? (b.tokens / stack.total) * share : 0);
       const st = blockState(b, stack, sel);
-      return `<div class="cmap-seg ${b.kind}${st ? ` ${st}` : ''}" data-block="${i}" data-role="${esc(ROLE[b.kind])}" data-hint="${esc(blockHint(b, stack))}" style="height: ${Math.round(h * 100) / 100}px"></div>`;
+      return `<div class="cmap-seg ${b.kind}${st ? ` ${st}` : ''}" data-block="${i}" data-role="${esc(ROLE[b.kind])}" data-hint="${esc(blockHint(b, stack))}" style="height: ${round2(heights[i])}px"></div>`;
     })
     .join('');
-  return `<div class="cmap-line">${segs}<div class="cmap-view" hidden></div></div>`;
+  return `<div class="cmap-line">${segs}${mapTicks(stack, heights, height)}<div class="cmap-view" hidden></div></div>`;
+}
+
+const round2 = (x) => Math.round(x * 100) / 100;
+// About how far apart, in pixels, scale ticks are. Segments have a minimum
+// height, so some ticks end up closer: ones nearer than half this are dropped.
+const TICK_GAP = 60;
+
+// Scale ticks for the minimap, at round token counts such as 50k and 100k.
+// The scale isn't linear, so each tick sits at its token count's place inside
+// the segment that contains it.
+function mapTicks(stack, heights, height) {
+  if (!(stack.total > 0)) return '';
+  const step = tickStep(stack.total, Math.max(1, Math.floor(height / TICK_GAP)));
+  const ticks = [];
+  let tokens = 0;
+  let top = 0;
+  let next = step;
+  stack.blocks.forEach((b, i) => {
+    while (next <= tokens + b.tokens && b.tokens > 0) {
+      ticks.push({ value: next, y: top + ((next - tokens) / b.tokens) * heights[i] });
+      next += step;
+    }
+    tokens += b.tokens;
+    top += heights[i] + 1;
+  });
+  // A tick at the very bottom is dropped too.
+  let last = -Infinity;
+  let html = '';
+  for (const t of ticks) {
+    if (t.y - last < TICK_GAP / 2 || height - t.y < 6) continue;
+    last = t.y;
+    html += `<div class="cmap-tick" style="top: ${round2(t.y)}px"><span>${formatTokens(t.value)}</span></div>`;
+  }
+  return html;
 }
 
 // The tabs above the stack: one per conversation. A session usually has one
