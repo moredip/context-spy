@@ -7,6 +7,8 @@ the Anthropic API as a local proxy. It captures the traffic that passes through
 it and shows that traffic in a web UI on `localhost`, so you can watch Claude
 Code's work in real time.
 
+![A tour of context-spy: pick a session, click blocks in the conversation stack, step through requests, hover the minimap, and open the Request and Response tabs.](docs/images/tour.gif)
+
 ## Try it now
 
 1. Start context-spy. It starts a local proxy and a web UI.
