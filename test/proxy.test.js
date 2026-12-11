@@ -211,7 +211,7 @@ test('stores a note when the body cannot be decoded', async () => {
   };
   const res = await request(proxyPort);
   assert.equal(res.body.toString(), 'not actually gzip');
-  assert.match((await finished()).responseBody, /^\[session-xray: couldn't decode gzip body/);
+  assert.match((await finished()).responseBody, /^\[context-spy: couldn't decode gzip body/);
 });
 
 test('replies 502 and records an error when the upstream is down', async () => {

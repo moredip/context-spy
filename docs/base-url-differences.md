@@ -1,12 +1,12 @@
-# How Claude Code behaves differently through session-xray
+# How Claude Code behaves differently through context-spy
 
-When you run Claude Code through session-xray, it doesn't behave exactly as
+When you run Claude Code through context-spy, it doesn't behave exactly as
 it does when it talks to the Anthropic API directly. This page explains why,
 what changes, and what a fix might look like.
 
 ## What you see
 
-When you start Claude Code with `ANTHROPIC_BASE_URL` pointing at session-xray,
+When you start Claude Code with `ANTHROPIC_BASE_URL` pointing at context-spy,
 Claude Code reports lines like these:
 
 ```
@@ -16,14 +16,14 @@ Organization policy:        not fetched with a custom ANTHROPIC_BASE_URL
 
 ## Why it happens
 
-session-xray is a reverse proxy. You point Claude Code at it with
+context-spy is a reverse proxy. You point Claude Code at it with
 `ANTHROPIC_BASE_URL=http://localhost:8787`, and it forwards requests to
 `https://api.anthropic.com` over its own HTTPS connection. Claude Code sends
-plain HTTP to the proxy, so session-xray can read the traffic without
+plain HTTP to the proxy, so context-spy can read the traffic without
 decrypting anything.
 
 Claude Code checks whether `ANTHROPIC_BASE_URL` points at an Anthropic host.
-`localhost` doesn't count, so Claude Code treats session-xray like any other
+`localhost` doesn't count, so Claude Code treats context-spy like any other
 custom gateway. It deliberately stops sending your credentials to endpoints
 that only Anthropic's API serves, so that a gateway run by someone else can't
 collect them. As a result, it skips some calls entirely.
@@ -44,11 +44,11 @@ between versions.
 - Some uploads are turned off.
 
 Most of these affect only Team and Enterprise accounts. The conversation
-traffic itself, which is what session-xray is for, isn't affected: the
+traffic itself, which is what context-spy is for, isn't affected: the
 requests to `/v1/messages` are the same ones Claude Code sends without the
 proxy.
 
-Because these calls are skipped, they also never appear in session-xray's
+Because these calls are skipped, they also never appear in context-spy's
 capture.
 
 ## A possible fix: transparent mode
@@ -58,15 +58,15 @@ To make Claude Code behave identically, it must believe it's talking to
 `ANTHROPIC_BASE_URL`:
 
 ```sh
-HTTPS_PROXY=http://localhost:8787 NODE_EXTRA_CA_CERTS=~/.session-xray/ca.pem claude
+HTTPS_PROXY=http://localhost:8787 NODE_EXTRA_CA_CERTS=~/.context-spy/ca.pem claude
 ```
 
 With `HTTPS_PROXY`, Claude Code opens an encrypted tunnel through the proxy,
-so session-xray would have to decrypt the traffic to see it. This requires
+so context-spy would have to decrypt the traffic to see it. This requires
 the following:
 
-- **A local certificate authority (CA).** session-xray creates a CA, and
-  Claude Code trusts it through `NODE_EXTRA_CA_CERTS`. session-xray then
+- **A local certificate authority (CA).** context-spy creates a CA, and
+  Claude Code trusts it through `NODE_EXTRA_CA_CERTS`. context-spy then
   issues its own certificate for `api.anthropic.com` and decrypts only that
   host's traffic. Traffic to other hosts passes through the tunnel unread.
 - **A way to create certificates.** Node's built-in modules can't create

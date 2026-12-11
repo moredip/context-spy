@@ -18,7 +18,7 @@ import {
 import { loadSampleCapture } from './helpers.js';
 
 async function withDir(fn) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xray-sessions-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'context-spy-sessions-'));
   try {
     return await fn(path.join(dir, 'sessions'));
   } finally {
@@ -135,7 +135,7 @@ test('write puts a private file in the session directory and read returns it', (
     assert.equal(written.path, path.join(dir, SAMPLE_SESSION, written.name));
 
     const file = JSON.parse(await readFile(written.path, 'utf8'));
-    assert.equal(file.format, 'session-xray-exchange');
+    assert.equal(file.format, 'context-spy-exchange');
     assert.equal(file.version, 1);
     assert.equal(file.sessionId, SAMPLE_SESSION);
     assert.equal(file.apiId, 'msg_011ChoPis3yuaRPdQPentZ3s');
@@ -346,10 +346,10 @@ test('the failure reporter logs the first failure, then only at powers of ten', 
   const report = createFailureReporter((message) => logged.push(message));
   for (let i = 0; i < 1000; i++) report(new Error('disk full'));
   assert.deepEqual(logged, [
-    "session-xray: couldn't record an exchange: disk full\nsession-xray: recording continues; further failures are counted, not shown.",
-    "session-xray: 10 exchanges couldn't be recorded so far.",
-    "session-xray: 100 exchanges couldn't be recorded so far.",
-    "session-xray: 1000 exchanges couldn't be recorded so far.",
+    "context-spy: couldn't record an exchange: disk full\ncontext-spy: recording continues; further failures are counted, not shown.",
+    "context-spy: 10 exchanges couldn't be recorded so far.",
+    "context-spy: 100 exchanges couldn't be recorded so far.",
+    "context-spy: 1000 exchanges couldn't be recorded so far.",
   ]);
 });
 

@@ -1,7 +1,7 @@
 // Sample capture used by the tests.
 //
 // This is a real capture of a short interactive Claude Code session
-// (version 2.1.339), recorded through session-xray, then anonymized and
+// (version 2.1.339), recorded through context-spy, then anonymized and
 // trimmed. Names, email addresses, paths, and IDs are replaced. The
 // organization's own MCP tools are replaced with one generic example,
 // long texts such as the system prompt are cut short, and thinking

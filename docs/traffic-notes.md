@@ -1,7 +1,7 @@
 # What Claude Code's traffic looks like
 
 These notes come from real captures of Claude Code 2.1.339, taken through
-session-xray in December 2026. One capture is a `claude -p` run with a
+context-spy in December 2026. One capture is a `claude -p` run with a
 follow-up (`--continue`). The other is a short interactive session, which is
 the basis for [`test/fixtures/sample-data.js`](../test/fixtures/sample-data.js). Claude
 Code changes often, so treat these notes as a snapshot.
@@ -28,7 +28,7 @@ Only interactive sessions make side calls. A `claude -p` run makes none.
   that starts `[SUGGESTION MODE: …]`. The reply is the grey suggestion in the
   prompt box. It's never added to the conversation, and the next real request
   continues from the request before the suggestion. Because it has tools, a
-  plain "has tools" rule counts it as a conversation turn, so session-xray
+  plain "has tools" rule counts it as a conversation turn, so context-spy
   checks for the `[SUGGESTION MODE` prefix.
 
 ## The main conversation
@@ -68,8 +68,8 @@ Only interactive sessions make side calls. A `claude -p` run makes none.
   - A message's content can be a list with one text block in one request and
     a plain string in the next.
 
-  session-xray ignores both differences when it compares messages. With
+  context-spy ignores both differences when it compares messages. With
   those differences ignored, each request's messages start with the previous
-  request's messages, so prefix matching works. session-xray also requires
+  request's messages, so prefix matching works. context-spy also requires
   the same `session_id`, so two sessions that start with the same prompt stay
   apart.

@@ -11,8 +11,8 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { blocksOf, classify, decodeResponse, msgKind, sessionIdOf, stripReminders } from './ui/analysis.js';
 
-export const DEFAULT_SESSIONS_DIR = path.join(homedir(), '.session-xray', 'sessions');
-export const EXCHANGE_FORMAT = 'session-xray-exchange';
+export const DEFAULT_SESSIONS_DIR = path.join(homedir(), '.context-spy', 'sessions');
+export const EXCHANGE_FORMAT = 'context-spy-exchange';
 export const EXCHANGE_VERSION = 1;
 export const NO_SESSION = '_no-session';
 
@@ -230,9 +230,9 @@ export function createFailureReporter(log = console.error) {
   return (err) => {
     count++;
     if (count === 1) {
-      log(`session-xray: couldn't record an exchange: ${err.message}\nsession-xray: recording continues; further failures are counted, not shown.`);
+      log(`context-spy: couldn't record an exchange: ${err.message}\ncontext-spy: recording continues; further failures are counted, not shown.`);
     } else if (count === nextReport) {
-      log(`session-xray: ${count} exchanges couldn't be recorded so far.`);
+      log(`context-spy: ${count} exchanges couldn't be recorded so far.`);
       nextReport *= 10;
     }
   };

@@ -775,7 +775,7 @@ function viewSummary(item, state) {
 // --- Request -----------------------------------------------------------------
 
 const PARAM_HINTS = {
-  metadata: 'user_id holds a JSON object with a session_id. session-xray uses it to keep sessions apart.',
+  metadata: 'user_id holds a JSON object with a session_id. context-spy uses it to keep sessions apart.',
   stream: 'The response arrives as server-sent events. See the Response tab.',
   thinking: 'Turns on thinking before the answer. display controls how much of the thinking text is sent back.',
   context_management: 'Tells the API how to trim the context, for example by clearing old thinking blocks.',

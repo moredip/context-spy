@@ -1,15 +1,32 @@
-# session-xray
+# context-spy
 
 See what Claude Code is really doing.
 
-session-xray is a small standalone Node.js app that sits between Claude Code and
+context-spy is a small standalone Node.js app that sits between Claude Code and
 the Anthropic API as a local proxy. It captures the traffic that passes through
 it and shows that traffic in a web UI on `localhost`, so you can watch Claude
 Code's work in real time.
 
+## Try it now
+
+1. Start context-spy. It starts a local proxy and a web UI.
+
+   ```sh
+   npx context-spy
+   ```
+
+2. In another terminal, start Claude Code with the proxy as its API address:
+
+   ```sh
+   ANTHROPIC_BASE_URL=http://localhost:8787 claude
+   ```
+
+3. Use Claude Code as usual, and watch the traffic at
+   [http://localhost:8788](http://localhost:8788).
+
 ## Why this exists
 
-session-xray is a teaching tool. It's for engineers who want to know exactly
+context-spy is a teaching tool. It's for engineers who want to know exactly
 what Claude Code sends to the model and why. With it, you can see the
 following:
 
@@ -25,22 +42,18 @@ following:
 When you can see how context is built and managed, you can see why it matters,
 and you can work with Claude Code more effectively.
 
-## How it works
-
-1. Start session-xray with `npm`. It starts a local proxy and a web UI.
-2. Point Claude Code at the proxy instead of the Anthropic API.
-3. Use Claude Code as usual, and watch the traffic in your browser.
-
 ## Usage
 
-You need Node.js 20 or later. session-xray has no dependencies, so there's
-nothing to install.
+You need Node.js 20 or later. context-spy has no dependencies, so `npx`
+runs it without a separate install.
 
-1. Start session-xray:
+1. Start context-spy:
 
    ```sh
-   npm start
+   npx context-spy
    ```
+
+   To run it from a clone of this repository instead, run `npm start`.
 
    It starts two servers on `localhost`: the proxy on port 8787 and the web UI
    on port 8788.
@@ -53,9 +66,9 @@ nothing to install.
 
 3. Use Claude Code as usual. To see the captured traffic, open
    [http://localhost:8788](http://localhost:8788). To see new requests, click
-   the refresh icon next to "session-xray" at the top of the page.
-   session-xray records every exchange to disk, so you can look at it again
-   after you stop session-xray. For details, see [Recorded
+   the refresh icon next to "context-spy" at the top of the page.
+   context-spy records every exchange to disk, so you can look at it again
+   after you stop context-spy. For details, see [Recorded
    sessions](#recorded-sessions).
 
 ### Read the traffic
@@ -111,19 +124,19 @@ cache prefix.
 Some token numbers are exact, and some are estimates:
 
 - **Exact:** the totals. The `usage` object in the response reports them, and
-  session-xray shows them as they are. The detail header shows each request's
+  context-spy shows them as they are. The detail header shows each request's
   total input and breaks it down, for example
   `57k in · 32 out · 57k from cache`. The response shows its output tokens
   and thinking tokens.
 - **Estimated:** the size of each part. The API doesn't report a count per
-  part, so session-xray estimates each tool, system block, and message from
+  part, so context-spy estimates each tool, system block, and message from
   its text and marks the result with `≈`, such as "≈14.2k tokens". It
   assumes about 4 characters per token for prose, about 3 for JSON, and 1,500
   tokens per image. It then scales the estimates so they add up to the exact
   total. When the scaling is large, the **Request** tab says so. Treat the
   per-part numbers as approximate.
 
-session-xray doesn't call the token counting API, and it doesn't show the
+context-spy doesn't call the token counting API, and it doesn't show the
 context as a percentage of the context window.
 
 On the **Summary** tab, a sentence at the top turns the totals into a
@@ -134,71 +147,74 @@ cache did with it: **Cache read**, **Cache write**, and **Not cached**. Each
 
 ### Recorded sessions
 
-session-xray records every exchange. There's no setting to turn it on and
-nothing to save. When an exchange finishes, session-xray writes it to
-`~/.session-xray/sessions/<session-id>/`, one JSON file per exchange. The file
+context-spy records every exchange. There's no setting to turn it on and
+nothing to save. When an exchange finishes, context-spy writes it to
+`~/.context-spy/sessions/<session-id>/`, one JSON file per exchange. The file
 name is `<start time>_<api id>.json`. To use another location, set
-`XRAY_SESSIONS_DIR`.
+`CONTEXT_SPY_SESSIONS_DIR`.
 
 `<session-id>` is Claude Code's own session ID. It's the same ID that names
 the transcripts in `~/.claude/projects/`. Exchanges that don't belong to a
 session, such as requests that don't come from Claude Code, go in
 `_no-session/`.
 
-session-xray doesn't record or show the connectivity check that Claude Code
+context-spy doesn't record or show the connectivity check that Claude Code
 makes each time it starts, a request to `/api/hello`. It still forwards the
 check, so Claude Code isn't affected.
 
 If you resume a session with `claude --continue`, the new exchanges go in the
 same directory, so the session appears as one session in the UI, even when it
-spans several runs of session-xray.
+spans several runs of context-spy.
 
-In the UI, click the refresh icon next to "session-xray" at the top of the
+In the UI, click the refresh icon next to "context-spy" at the top of the
 page to reload the session list and the selected session. To keep the
-selection when you reload the page, session-xray puts the session ID in the
+selection when you reload the page, context-spy puts the session ID in the
 URL, as `?session=<id>`.
 
 #### Privacy
 
-The files contain your prompts, code, and file contents. session-xray creates
+The files contain your prompts, code, and file contents. context-spy creates
 the directories with mode `0700` and the files with mode `0600`, so only you
 can read them. Read a session before you share it. Auth headers are never
 stored or shown.
 
 #### Disk space
 
-session-xray never deletes anything that it recorded. Every request resends
+context-spy never deletes anything that it recorded. Every request resends
 the whole conversation, so the directory grows fast. A sample session with 11
 exchanges took 3.3 MB. To free space, delete session directories yourself.
 
 #### Limits
 
-- An exchange that's still in progress when you stop session-xray is lost.
-- If a write fails, for example because the disk is full, session-xray logs
+- An exchange that's still in progress when you stop context-spy is lost.
+- If a write fails, for example because the disk is full, context-spy logs
   the error and keeps proxying. Claude Code isn't affected.
 
-#### Captures from earlier versions
+#### Files from earlier versions
 
-Earlier versions had **Save capture**, **Load capture…**, and **Choose
+context-spy used to be called session-xray, and it recorded sessions to
+`~/.session-xray/sessions/`. context-spy can't open those sessions.
+
+Earlier versions also had **Save capture**, **Load capture…**, and **Choose
 file…** buttons. They're gone. Files that you saved to
 `~/.session-xray/captures/` are still there, but the UI can't open them.
 
 ### Calls that Claude Code skips
 
-Through session-xray, Claude Code skips a few calls that it makes only to
+Through context-spy, Claude Code skips a few calls that it makes only to
 Anthropic's own API address, such as fetching managed settings and
 organization policy. The conversation traffic is unaffected. For details, see
 [How Claude Code behaves differently through
-session-xray](docs/base-url-differences.md).
+context-spy](docs/base-url-differences.md).
 
 ### Configuration
 
 | Environment variable | Default | Purpose |
 |---|---|---|
-| `XRAY_PROXY_PORT` | `8787` | Port for the proxy. |
-| `XRAY_UI_PORT` | `8788` | Port for the web UI. |
-| `XRAY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
-| `XRAY_SESSIONS_DIR` | `~/.session-xray/sessions` | Where session-xray records sessions. |
+| `CONTEXT_SPY_PROXY_PORT` | `8787` | Port for the proxy. |
+| `CONTEXT_SPY_UI_PORT` | `8788` | Port for the web UI. |
+| `CONTEXT_SPY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
+| `CONTEXT_SPY_SESSIONS_DIR` | `~/.context-spy/sessions` | Where context-spy records sessions. |
 
 Both servers listen on `127.0.0.1` only. Claude Code sends your credentials
 to the proxy over plain HTTP, so the proxy must not be reachable from other

@@ -114,7 +114,7 @@ export function createProxyServer({ store, upstream }) {
         res.end(
           JSON.stringify({
             type: 'error',
-            error: { type: 'session_xray_proxy_error', message },
+            error: { type: 'context_spy_proxy_error', message },
           }),
         );
       }
@@ -165,12 +165,12 @@ export function decode(chunks, contentEncoding) {
   for (const encoding of encodings.reverse()) {
     const decoder = DECODERS[encoding];
     if (!decoder) {
-      return `[session-xray: can't decode content-encoding "${encoding}" (${buffer.length} bytes)]`;
+      return `[context-spy: can't decode content-encoding "${encoding}" (${buffer.length} bytes)]`;
     }
     try {
       data = decoder(data);
     } catch (err) {
-      return `[session-xray: couldn't decode ${encoding} body (${buffer.length} bytes): ${err.message}]`;
+      return `[context-spy: couldn't decode ${encoding} body (${buffer.length} bytes): ${err.message}]`;
     }
   }
   return data.toString('utf8');

@@ -14,7 +14,7 @@ let port;
 let captureRoot;
 
 before(async () => {
-  captureRoot = await mkdtemp(path.join(tmpdir(), 'xray-ui-'));
+  captureRoot = await mkdtemp(path.join(tmpdir(), 'context-spy-ui-'));
   store = createStore();
   const first = store.add({ method: 'POST', path: '/v1/messages?beta=true' });
   store.update(first.id, { status: 200, state: 'complete', requestBody: '{}', responseBody: 'event: x\n\n' });
@@ -32,7 +32,7 @@ test('GET / serves the UI page', async () => {
   const res = await request(port, { path: '/' });
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /^text\/html/);
-  assert.match(res.body.toString(), /<title>session-xray<\/title>/);
+  assert.match(res.body.toString(), /<title>context-spy<\/title>/);
   assert.match(res.body.toString(), /<script type="module" src="\/app.js">/);
 });
 
@@ -114,7 +114,7 @@ describe('session routes', () => {
   };
 
   before(async () => {
-    root = await mkdtemp(path.join(tmpdir(), 'xray-ui-sessions-'));
+    root = await mkdtemp(path.join(tmpdir(), 'context-spy-ui-sessions-'));
     sessions = createSessionsDir(path.join(root, 'sessions'));
     sStore = createStore();
     sServer = createUiServer({ store: sStore, proxyPort: 1234, sessions });

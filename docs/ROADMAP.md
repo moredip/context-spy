@@ -61,9 +61,9 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
 
 ### Deferred to later versions
 
-- A wrapper command, so you can run Claude Code through session-xray without
+- A wrapper command, so you can run Claude Code through context-spy without
   changing environment variables or Claude Code settings. For example,
-  `npx session-xray claude` starts the proxy and the web UI, and then starts
+  `npx context-spy claude` starts the proxy and the web UI, and then starts
   Claude Code with `ANTHROPIC_BASE_URL` pointing at the proxy. Arguments after
   `claude` are passed through unchanged.
 - Grouping requests into sessions, and showing subagents as a tree under the
@@ -84,9 +84,9 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
 - Live updates in the UI.
 - Transparent mode: an optional `HTTPS_PROXY` mode with a restricted local
   certificate authority, so that Claude Code behaves exactly as it does
-  without session-xray. See
+  without context-spy. See
   [How Claude Code behaves differently through
-  session-xray](base-url-differences.md).
+  context-spy](base-url-differences.md).
 
 ### Answered questions
 
@@ -110,7 +110,7 @@ Ideas that aren't scheduled for a version yet.
 
 **Status:** Done.
 
-session-xray now writes every exchange to `~/.session-xray/sessions/` as it
+context-spy now writes every exchange to `~/.context-spy/sessions/` as it
 finishes, in a directory for its Claude Code session. For details, see
 [Recorded sessions](../README.md#recorded-sessions).
 
@@ -118,14 +118,14 @@ finishes, in a directory for its Claude Code session. For details, see
 
 The session list reads at least one exchange file for each session to find
 its first prompt, so it gets slower as sessions pile up. Instead,
-session-xray could keep an `index.json` with a summary of each session. The
-file holds only derived data, so session-xray can rebuild it from the
+context-spy could keep an `index.json` with a summary of each session. The
+file holds only derived data, so context-spy can rebuild it from the
 exchange files when it's missing or out of date.
 
 ### Compress recorded exchanges
 
 Every request resends the whole conversation, so recorded sessions grow fast.
-If disk use becomes a problem, session-xray could compress each exchange
+If disk use becomes a problem, context-spy could compress each exchange
 file with `zlib`. The format version lets the reader handle both kinds.
 
 ### Import old capture files

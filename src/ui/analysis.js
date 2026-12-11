@@ -209,7 +209,7 @@ export function classify(exchange, request) {
       kind: 'other',
       label: exchange.requestBody ? 'Unreadable request' : 'Request',
       explain: exchange.requestBody
-        ? 'The request body isn’t a Messages API request that session-xray can read. The Raw tab shows it as captured.'
+        ? 'The request body isn’t a Messages API request that context-spy can read. The Raw tab shows it as captured.'
         : 'The request body hasn’t arrived yet. Refresh to see it.',
     };
   }

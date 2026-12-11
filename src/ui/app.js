@@ -1,11 +1,11 @@
-// The session-xray web UI: lists the recorded sessions, loads and analyzes
+// The context-spy web UI: lists the recorded sessions, loads and analyzes
 // the selected one, and wires the rendered views to the page.
 
 import { analyze, conversationBlocks } from './analysis.js';
 import { viewportBox } from './tokens.js';
 import { esc, renderContextMap, renderConvTabs, renderDetail, renderNoStack, renderSessions, renderSideCalls, renderStack, tabsFor } from './views.js';
 
-const PREFS_KEY = 'session-xray-prefs';
+const PREFS_KEY = 'context-spy-prefs';
 const savedPrefs = (() => {
   try {
     return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');

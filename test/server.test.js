@@ -12,7 +12,7 @@ const SERVER = fileURLToPath(new URL('../src/server.js', import.meta.url));
 
 // Runs fn with a fresh temporary directory, which is removed afterwards.
 async function withTmp(fn) {
-  const dir = await mkdtemp(path.join(tmpdir(), 'xray-server-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'context-spy-server-'));
   try {
     return await fn(dir);
   } finally {
@@ -22,7 +22,7 @@ async function withTmp(fn) {
 
 // Environment that keeps a server's files inside `dir`.
 const tmpEnv = (dir) => ({
-  XRAY_SESSIONS_DIR: path.join(dir, 'sessions'),
+  CONTEXT_SPY_SESSIONS_DIR: path.join(dir, 'sessions'),
 });
 
 // Runs server.js and resolves with its exit code and output once it exits,
@@ -55,7 +55,7 @@ async function withBusyPort(fn) {
 
 test('exits non-zero when the proxy port is in use', () =>
   withTmp((dir) => withBusyPort(async (port) => {
-    const result = await runServer({ ...tmpEnv(dir), XRAY_PROXY_PORT: String(port), XRAY_UI_PORT: '0' });
+    const result = await runServer({ ...tmpEnv(dir), CONTEXT_SPY_PROXY_PORT: String(port), CONTEXT_SPY_UI_PORT: '0' });
     assert.equal(result.code, 1);
     assert.match(result.stderr, new RegExp(`proxy server on port ${port}: the port is already in use`));
     assert.doesNotMatch(result.stdout, /Run Claude/);
@@ -63,7 +63,7 @@ test('exits non-zero when the proxy port is in use', () =>
 
 test('exits non-zero, closing the proxy, when the UI port is in use', () =>
   withTmp((dir) => withBusyPort(async (port) => {
-    const result = await runServer({ ...tmpEnv(dir), XRAY_PROXY_PORT: '0', XRAY_UI_PORT: String(port) });
+    const result = await runServer({ ...tmpEnv(dir), CONTEXT_SPY_PROXY_PORT: '0', CONTEXT_SPY_UI_PORT: String(port) });
     assert.equal(result.code, 1);
     assert.match(result.stderr, new RegExp(`UI server on port ${port}: the port is already in use`));
   })));
@@ -117,13 +117,13 @@ function fakeUpstream() {
 
 test('prints both addresses on startup', () =>
   withTmp(async (dir) => {
-    const env = { ...tmpEnv(dir), XRAY_PROXY_PORT: '0', XRAY_UI_PORT: '0' };
+    const env = { ...tmpEnv(dir), CONTEXT_SPY_PROXY_PORT: '0', CONTEXT_SPY_UI_PORT: '0' };
     const server = startServer(env);
     try {
       const { stdout: output } = await server.ready;
       assert.match(output, /Proxy: +http:\/\/localhost:\d+ -> https:\/\/api\.anthropic\.com/);
       assert.match(output, /UI: +http:\/\/localhost:\d+/);
-      assert.ok(output.includes(`Sessions:    ${env.XRAY_SESSIONS_DIR}`));
+      assert.ok(output.includes(`Sessions:    ${env.CONTEXT_SPY_SESSIONS_DIR}`));
       assert.doesNotMatch(output, /Captures:/);
       assert.match(output, /Run Claude: +ANTHROPIC_BASE_URL=http:\/\/localhost:\d+ claude/);
     } finally {
@@ -137,9 +137,9 @@ test('records each exchange to the sessions directory', () =>
     const upstreamPort = await listen(upstream);
     const server = startServer({
       ...tmpEnv(dir),
-      XRAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
-      XRAY_PROXY_PORT: '0',
-      XRAY_UI_PORT: '0',
+      CONTEXT_SPY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
+      CONTEXT_SPY_PROXY_PORT: '0',
+      CONTEXT_SPY_UI_PORT: '0',
     });
     try {
       await server.ready;
@@ -182,7 +182,7 @@ test('a recorded exchange is still there after a restart', () =>
   withTmp(async (dir) => {
     const upstream = fakeUpstream();
     const upstreamPort = await listen(upstream);
-    const env = { ...tmpEnv(dir), XRAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`, XRAY_PROXY_PORT: '0', XRAY_UI_PORT: '0' };
+    const env = { ...tmpEnv(dir), CONTEXT_SPY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`, CONTEXT_SPY_PROXY_PORT: '0', CONTEXT_SPY_UI_PORT: '0' };
     const children = [];
     try {
       const first = startServer(env);
@@ -214,7 +214,7 @@ test('a recorded exchange is still there after a restart', () =>
       const uiPort = Number(/UI: +http:\/\/localhost:(\d+)/.exec(second.stdout)[1]);
 
       const list = JSON.parse((await request(uiPort, { path: '/api/sessions' })).body);
-      assert.equal(list.dir, env.XRAY_SESSIONS_DIR);
+      assert.equal(list.dir, env.CONTEXT_SPY_SESSIONS_DIR);
       assert.equal(list.sessions.length, 1);
       assert.equal(list.sessions[0].id, SESSION);
       assert.equal(list.sessions[0].exchangeCount, 1);
@@ -237,10 +237,10 @@ test('a failure to record is logged, and proxying still works', () =>
     await writeFile(path.join(dir, 'blocker'), '');
     const server = startServer({
       ...tmpEnv(dir),
-      XRAY_SESSIONS_DIR: path.join(dir, 'blocker', 'sessions'),
-      XRAY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
-      XRAY_PROXY_PORT: '0',
-      XRAY_UI_PORT: '0',
+      CONTEXT_SPY_SESSIONS_DIR: path.join(dir, 'blocker', 'sessions'),
+      CONTEXT_SPY_UPSTREAM: `http://127.0.0.1:${upstreamPort}`,
+      CONTEXT_SPY_PROXY_PORT: '0',
+      CONTEXT_SPY_UI_PORT: '0',
     });
     try {
       await server.ready;
