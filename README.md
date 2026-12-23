@@ -78,6 +78,11 @@ settings file, the command tells you where and doesn't start Claude Code. It
 doesn't check managed settings or a file that you pass with `--settings`. If
 one of those sets the variable, Claude Code's traffic can bypass context-spy.
 
+**Amazon Bedrock and Google Vertex AI aren't supported.** context-spy works with
+the Anthropic API only. The command doesn't check whether Claude Code is set up
+to use one of these providers, for example with `CLAUDE_CODE_USE_BEDROCK` or
+`CLAUDE_CODE_USE_VERTEX`. If it is, context-spy might not capture its traffic.
+
 ### Run context-spy on its own
 
 1. Start context-spy:
