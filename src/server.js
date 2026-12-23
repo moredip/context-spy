@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Entry point: starts the proxy and the UI server, which share one store.
+// `context-spy claude` also runs Claude Code through them.
 
 import { createStore } from './store.js';
 import { createProxyServer } from './proxy.js';
@@ -9,6 +10,17 @@ import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter, isRecor
 // Both servers listen on the loopback interface only. The proxy carries your
 // credentials in plain HTTP, and the UI shows your prompts and code.
 const HOST = '127.0.0.1';
+
+const USAGE = `Usage:
+  context-spy                   Start the proxy and the web UI.
+  context-spy claude [args...]  Run Claude Code through context-spy. Arguments
+                                after "claude" go to Claude Code unchanged.`;
+
+const [command] = process.argv.slice(2);
+if (command !== undefined && command !== 'claude') {
+  console.error(`context-spy: unknown command "${command}".\n\n${USAGE}`);
+  process.exit(1);
+}
 
 const config = {
   proxyPort: readPort('CONTEXT_SPY_PROXY_PORT', 8787),
