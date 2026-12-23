@@ -4,8 +4,9 @@ import { spawn } from 'node:child_process';
 import { constants } from 'node:os';
 
 // Starts `claude` with the proxy as its API address. Resolves with the exit
-// code to use once it exits, or rejects if it can't be started.
-export function runClaude(args, { proxyPort, env = process.env }) {
+// code to use once it exits, or rejects if it can't be started. Calls onStart
+// once it has started.
+export function runClaude(args, { proxyPort, onStart = () => {}, env = process.env }) {
   return new Promise((resolve, reject) => {
     let child;
     const forward = (signal) => child.kill(signal);
@@ -23,6 +24,7 @@ export function runClaude(args, { proxyPort, env = process.env }) {
       // ::1, where another program might have the same port.
       env: { ...env, ANTHROPIC_BASE_URL: `http://127.0.0.1:${proxyPort}` },
     });
+    child.on('spawn', onStart);
     child.on('error', (err) => {
       // An error after the start, such as a signal that can't be sent,
       // doesn't mean that Claude Code has stopped.

@@ -7,6 +7,7 @@ import { createProxyServer } from './proxy.js';
 import { createUiServer } from './ui-server.js';
 import { findBaseUrlSettings } from './base-url-check.js';
 import { runClaude } from './run-claude.js';
+import { findOpener, openBrowser } from './open-browser.js';
 import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter, isRecorded } from './sessions.js';
 
 // Both servers listen on the loopback interface only. The proxy carries your
@@ -66,10 +67,16 @@ Run Claude:  ANTHROPIC_BASE_URL=http://localhost:${ports.proxy} claude`);
 // Runs Claude Code, then stops both servers. Returns the exit code to use.
 // Prints only to stderr, because stdout belongs to Claude Code.
 async function wrapClaude() {
-  console.error(`context-spy: to watch this session, open http://localhost:${ports.UI}`);
+  const uiUrl = `http://localhost:${ports.UI}`;
+  console.error(`context-spy: to watch this session, open ${uiUrl}`);
+  const opener = findOpener(commandArgs, { isTerminal: process.stdin.isTTY && process.stdout.isTTY });
+  // Wait until Claude Code has started. If it can't start, the UI stops.
+  const onStart = () => {
+    if (opener) openBrowser(opener, uiUrl, reportBrowserFailure);
+  };
   let exitCode;
   try {
-    exitCode = await runClaude(commandArgs, { proxyPort: ports.proxy });
+    exitCode = await runClaude(commandArgs, { proxyPort: ports.proxy, onStart });
   } catch (err) {
     const notFound = err.code === 'ENOENT';
     console.error(
@@ -85,6 +92,12 @@ async function wrapClaude() {
     console.error('context-spy: the session is recorded. To see it again, run `npx context-spy`.');
   }
   return exitCode;
+}
+
+function reportBrowserFailure(reason) {
+  heldMessages.push(
+    `context-spy: couldn't open the web UI in your browser: ${reason}. To open it yourself next time, set CONTEXT_SPY_UI_PORT to a port of your choice.`,
+  );
 }
 
 // Stops both servers, even if a browser is still connected, and waits until

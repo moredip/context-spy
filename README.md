@@ -17,10 +17,11 @@ Code's work in real time.
    npx context-spy claude
    ```
 
-2. Open the address that context-spy prints before Claude Code starts, such as
-   `http://localhost:59736`.
+   The web UI opens in your browser. If it doesn't, see [When the browser
+   doesn't open](#when-the-browser-doesnt-open).
 
-3. Use Claude Code as usual, and watch the traffic in the web UI.
+2. Use Claude Code as usual, and watch the traffic in the web UI. To see new
+   requests, click the refresh icon at the top of the page.
 
 ## Why this exists
 
@@ -63,6 +64,8 @@ then starts Claude Code with the proxy as its API address. Arguments after
 `claude` go to Claude Code unchanged, for example
 `npx context-spy claude --continue`.
 
+- **Browser:** when an interactive session starts, the UI opens in your default
+  browser. To turn that off, set `CONTEXT_SPY_NO_BROWSER=1`.
 - **Ports:** each run uses free ports, so the UI's address changes every time
   and you can run several sessions at once. To choose the ports, see
   [Configuration](#configuration).
@@ -72,6 +75,34 @@ then starts Claude Code with the proxy as its API address. Arguments after
   exits with Claude Code's exit code. If a signal stopped Claude Code, the exit
   code is 128 plus the signal number. The session is recorded, so to see it
   again, run `npx context-spy`.
+
+#### When the browser doesn't open
+
+context-spy doesn't open the browser in these cases:
+
+- You set `CONTEXT_SPY_NO_BROWSER`.
+- The run isn't an interactive session in this terminal. Examples are
+  `claude -p`, piped input or output, `--version`, `--bg`, and subcommands such
+  as `claude mcp`.
+- You're connected over SSH, where the browser would open on the remote machine.
+- You're on Linux without a graphical display, or on an operating system other
+  than macOS or Linux.
+
+context-spy still prints the UI's address, but Claude Code's screen can cover
+it. To know the address in advance, choose the port:
+
+```sh
+CONTEXT_SPY_UI_PORT=9000 npx context-spy claude
+```
+
+Then open `http://localhost:9000` while Claude Code is running. Over SSH,
+forward the port first, for example with `ssh -L 9000:localhost:9000 <host>`.
+Only one session at a time can use a given port.
+
+If context-spy tries to open the browser and that fails, Claude Code isn't
+affected, and context-spy prints the reason after Claude Code exits.
+
+#### Unsupported setups
 
 If `ANTHROPIC_BASE_URL` is already set, in your environment or in a Claude Code
 settings file, the command tells you where and doesn't start Claude Code. It
@@ -253,6 +284,7 @@ context-spy](docs/base-url-differences.md).
 |---|---|---|
 | `CONTEXT_SPY_PROXY_PORT` | `8787`, or a free port with `context-spy claude` | Port for the proxy. |
 | `CONTEXT_SPY_UI_PORT` | `8788`, or a free port with `context-spy claude` | Port for the web UI. |
+| `CONTEXT_SPY_NO_BROWSER` | Not set | With `context-spy claude`, any value, such as `1`, stops the web UI from opening in your browser. |
 | `CONTEXT_SPY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
 | `CONTEXT_SPY_SESSIONS_DIR` | `~/.context-spy/sessions` | Where context-spy records sessions. |
 
