@@ -64,8 +64,9 @@ then starts Claude Code with the proxy as its API address. Arguments after
 `claude` go to Claude Code unchanged, for example
 `npx context-spy claude --continue`.
 
-- **Browser:** when an interactive session starts, the UI opens in your default
-  browser. To turn that off, set `CONTEXT_SPY_NO_BROWSER=1`.
+- **Browser:** the UI opens in your default browser every time, including for
+  `claude -p`. To turn that off, for example in a script, set
+  `CONTEXT_SPY_NO_BROWSER=1`.
 - **Ports:** each run uses free ports, so the UI's address changes every time
   and you can run several sessions at once. To choose the ports, see
   [Configuration](#configuration).
@@ -78,15 +79,10 @@ then starts Claude Code with the proxy as its API address. Arguments after
 
 #### When the browser doesn't open
 
-context-spy doesn't open the browser in these cases:
-
-- You set `CONTEXT_SPY_NO_BROWSER`.
-- The run isn't an interactive session in this terminal. Examples are
-  `claude -p`, piped input or output, `--version`, `--bg`, and subcommands such
-  as `claude mcp`.
-- You're connected over SSH, where the browser would open on the remote machine.
-- You're on Linux without a graphical display, or on an operating system other
-  than macOS or Linux.
+The browser can fail to open, for example on a machine without a graphical
+display, or on Windows. Over SSH, it can open on the remote machine instead.
+Claude Code isn't affected, and context-spy prints the reason for a failure
+after Claude Code exits.
 
 context-spy still prints the UI's address, but Claude Code's screen can cover
 it. To know the address in advance, choose the port:
@@ -99,15 +95,16 @@ Then open `http://localhost:9000` while Claude Code is running. Over SSH,
 forward the port first, for example with `ssh -L 9000:localhost:9000 <host>`.
 Only one session at a time can use a given port.
 
-If context-spy tries to open the browser and that fails, Claude Code isn't
-affected, and context-spy prints the reason after Claude Code exits.
-
 #### Unsupported setups
 
-If `ANTHROPIC_BASE_URL` is already set, in your environment or in a Claude Code
-settings file, the command tells you where and doesn't start Claude Code. It
-doesn't check managed settings or a file that you pass with `--settings`. If
-one of those sets the variable, Claude Code's traffic can bypass context-spy.
+**An existing `ANTHROPIC_BASE_URL` isn't supported.** If it's set in your
+environment, the command prints an error and doesn't start Claude Code.
+
+The command doesn't check Claude Code's settings files, such as
+`~/.claude/settings.json` or `.claude/settings.local.json`. If the `env` section
+of one of them sets `ANTHROPIC_BASE_URL`, that value overrides the proxy's
+address, so Claude Code bypasses context-spy and its traffic doesn't appear in
+the UI. To use context-spy, remove the setting.
 
 **Amazon Bedrock and Google Vertex AI aren't supported.** context-spy works with
 the Anthropic API only. The command doesn't check whether Claude Code is set up
@@ -255,9 +252,8 @@ exchanges took 3.3 MB. To free space, delete session directories yourself.
 
 #### Limits
 
-- An exchange that's still in progress when you stop context-spy is lost. With
-  `context-spy claude`, an exchange that's still in progress when Claude Code
-  exits is recorded as aborted.
+- An exchange that's still in progress when you stop context-spy, or when
+  Claude Code exits under `context-spy claude`, can be lost.
 - If a write fails, for example because the disk is full, context-spy logs
   the error and keeps proxying. Claude Code isn't affected.
 

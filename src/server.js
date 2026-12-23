@@ -5,9 +5,8 @@
 import { createStore } from './store.js';
 import { createProxyServer } from './proxy.js';
 import { createUiServer } from './ui-server.js';
-import { findBaseUrlSettings } from './base-url-check.js';
 import { runClaude } from './run-claude.js';
-import { findOpener, openBrowser } from './open-browser.js';
+import { openBrowser } from './open-browser.js';
 import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter, isRecorded } from './sessions.js';
 
 // Both servers listen on the loopback interface only. The proxy carries your
@@ -69,10 +68,9 @@ Run Claude:  ANTHROPIC_BASE_URL=http://localhost:${ports.proxy} claude`);
 async function wrapClaude() {
   const uiUrl = `http://localhost:${ports.UI}`;
   console.error(`context-spy: to watch this session, open ${uiUrl}`);
-  const opener = findOpener(commandArgs, { isTerminal: process.stdin.isTTY && process.stdout.isTTY });
   // Wait until Claude Code has started. If it can't start, the UI stops.
   const onStart = () => {
-    if (opener) openBrowser(opener, uiUrl, reportBrowserFailure);
+    if (!process.env.CONTEXT_SPY_NO_BROWSER) openBrowser(uiUrl, reportBrowserFailure);
   };
   let exitCode;
   try {
@@ -100,8 +98,8 @@ function reportBrowserFailure(reason) {
   );
 }
 
-// Stops both servers, even if a browser is still connected, and waits until
-// every exchange is on disk.
+// Stops both servers, even if a browser is still connected, and waits for
+// pending writes.
 async function stopServers() {
   await Promise.all(
     started.map((server) => new Promise((resolve) => {
@@ -109,12 +107,6 @@ async function stopServers() {
       server.closeAllConnections();
     })),
   );
-  // Closing a connection aborts its exchange, but the abort can arrive after
-  // the server reports that it's closed. The time limit is a safety net.
-  const deadline = Date.now() + 1000;
-  while (store.pending().length > 0 && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
   await Promise.all(writes);
 }
 
@@ -127,12 +119,10 @@ function record(exchange) {
 }
 
 function refuseExistingBaseUrl() {
-  const places = findBaseUrlSettings();
-  if (places.length === 0) return;
-  console.error(`context-spy: ANTHROPIC_BASE_URL is already set in:
-${places.map((place) => `  - ${place}`).join('\n')}
+  if (!process.env.ANTHROPIC_BASE_URL) return;
+  console.error(`context-spy: ANTHROPIC_BASE_URL is already set in the environment.
 "context-spy claude" sets it to the proxy's address, and doesn't support an existing value yet.
-To continue, remove the existing setting.`);
+To continue, unset it.`);
   process.exit(1);
 }
 
