@@ -1,6 +1,6 @@
 {
   "name": "context-spy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "See what Claude Code is really doing: a local proxy that captures Claude Code's API traffic and shows it in a web UI.",
   "license": "MIT",
   "author": "Pete Hodgson",
