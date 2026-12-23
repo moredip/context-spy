@@ -61,11 +61,12 @@ The context window is rebuilt from scratch on every turn, and it keeps growing.
 
 ### Deferred to later versions
 
-- A wrapper command, so you can run Claude Code through context-spy without
-  changing environment variables or Claude Code settings. For example,
-  `npx context-spy claude` starts the proxy and the web UI, and then starts
-  Claude Code with `ANTHROPIC_BASE_URL` pointing at the proxy. Arguments after
-  `claude` are passed through unchanged.
+- ~~A wrapper command~~ **Done.** `npx context-spy claude [args...]` starts the
+  proxy and the web UI, and then runs Claude Code through them. For details,
+  see the [README](../README.md#run-claude-code-through-context-spy).
+- Support for an existing `ANTHROPIC_BASE_URL` in the wrapper command. Today,
+  `context-spy claude` reports an error if the variable is already set.
+  Instead, it could use that address as the proxy's upstream.
 - Grouping requests into sessions, and showing subagents as a tree under the
   conversation that started them.
 - Detecting compaction and showing what the context looked like before and

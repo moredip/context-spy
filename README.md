@@ -11,20 +11,16 @@ Code's work in real time.
 
 ## Try it now
 
-1. Start context-spy. It starts a local proxy and a web UI.
+1. Start Claude Code through context-spy:
 
    ```sh
-   npx context-spy
+   npx context-spy claude
    ```
 
-2. In another terminal, start Claude Code with the proxy as its API address:
+2. Open the address that context-spy prints before Claude Code starts, such as
+   `http://localhost:59736`.
 
-   ```sh
-   ANTHROPIC_BASE_URL=http://localhost:8787 claude
-   ```
-
-3. Use Claude Code as usual, and watch the traffic at
-   [http://localhost:8788](http://localhost:8788).
+3. Use Claude Code as usual, and watch the traffic in the web UI.
 
 ## Why this exists
 
@@ -48,6 +44,41 @@ and you can work with Claude Code more effectively.
 
 You need Node.js 20 or later. context-spy has no dependencies, so `npx`
 runs it without a separate install.
+
+There are two ways to use it:
+
+- [Run Claude Code through context-spy](#run-claude-code-through-context-spy)
+  with one command. The proxy and the web UI stop when Claude Code exits.
+- [Run context-spy on its own](#run-context-spy-on-its-own), so that it keeps
+  running across Claude Code sessions, or to look at recorded sessions.
+
+### Run Claude Code through context-spy
+
+```sh
+npx context-spy claude [args...]
+```
+
+This command starts the proxy and the web UI, prints the UI's address, and
+then starts Claude Code with the proxy as its API address. Arguments after
+`claude` go to Claude Code unchanged, for example
+`npx context-spy claude --continue`.
+
+- **Ports:** each run uses free ports, so the UI's address changes every time
+  and you can run several sessions at once. To choose the ports, see
+  [Configuration](#configuration).
+- **Output:** context-spy prints its own messages to stderr, so you can pipe
+  the output of `npx context-spy claude -p "..."`.
+- **Exit:** when Claude Code exits, the proxy and the UI stop, and context-spy
+  exits with Claude Code's exit code. If a signal stopped Claude Code, the exit
+  code is 128 plus the signal number. The session is recorded, so to see it
+  again, run `npx context-spy`.
+
+If `ANTHROPIC_BASE_URL` is already set, in your environment or in a Claude Code
+settings file, the command tells you where and doesn't start Claude Code. It
+doesn't check managed settings or a file that you pass with `--settings`. If
+one of those sets the variable, Claude Code's traffic can bypass context-spy.
+
+### Run context-spy on its own
 
 1. Start context-spy:
 
@@ -188,7 +219,9 @@ exchanges took 3.3 MB. To free space, delete session directories yourself.
 
 #### Limits
 
-- An exchange that's still in progress when you stop context-spy is lost.
+- An exchange that's still in progress when you stop context-spy is lost. With
+  `context-spy claude`, an exchange that's still in progress when Claude Code
+  exits is recorded as aborted.
 - If a write fails, for example because the disk is full, context-spy logs
   the error and keeps proxying. Claude Code isn't affected.
 
@@ -213,8 +246,8 @@ context-spy](docs/base-url-differences.md).
 
 | Environment variable | Default | Purpose |
 |---|---|---|
-| `CONTEXT_SPY_PROXY_PORT` | `8787` | Port for the proxy. |
-| `CONTEXT_SPY_UI_PORT` | `8788` | Port for the web UI. |
+| `CONTEXT_SPY_PROXY_PORT` | `8787`, or a free port with `context-spy claude` | Port for the proxy. |
+| `CONTEXT_SPY_UI_PORT` | `8788`, or a free port with `context-spy claude` | Port for the web UI. |
 | `CONTEXT_SPY_UPSTREAM` | `https://api.anthropic.com` | Where the proxy forwards requests. |
 | `CONTEXT_SPY_SESSIONS_DIR` | `~/.context-spy/sessions` | Where context-spy records sessions. |
 
