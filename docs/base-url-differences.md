@@ -70,8 +70,8 @@ the following:
   issues its own certificate for `api.anthropic.com` and decrypts only that
   host's traffic. Traffic to other hosts passes through the tunnel unread.
 - **A way to create certificates.** Node's built-in modules can't create
-  X.509 certificates, so this needs the `openssl` command or a dependency.
-  Either one breaks the project's no-dependencies rule.
+  X.509 certificates, so this needs the `openssl` command or another npm
+  dependency.
 - **Careful handling of the CA's private key.** Anyone who steals that key
   can impersonate websites to programs that trust the CA. Restrict the CA
   with X.509 name constraints so that it's only valid for `anthropic.com`
