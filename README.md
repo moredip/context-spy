@@ -17,8 +17,7 @@ Code's work in real time.
    npx context-spy claude
    ```
 
-   The web UI opens in your browser. If it doesn't, see [When the browser
-   doesn't open](#when-the-browser-doesnt-open).
+   The web UI opens in your browser.
 
 2. Use Claude Code as usual, and watch the traffic in the web UI. To see new
    requests, click the refresh icon at the top of the page.
@@ -48,7 +47,7 @@ install.
 
 There are two ways to use it:
 
-- [Run Claude Code through context-spy](#run-claude-code-through-context-spy)
+- [Run context-spy and spawn Claude Code as a sub-process](#run-claude-code-through-context-spy)
   with one command. The proxy and the web UI stop when Claude Code exits.
 - [Run context-spy on its own](#run-context-spy-on-its-own), so that it keeps
   running across Claude Code sessions, or to look at recorded sessions.
@@ -76,23 +75,6 @@ then starts Claude Code with the proxy as its API address. Arguments after
   exits with Claude Code's exit code. If a signal stopped Claude Code, the exit
   code is 128 plus the signal number. The session is recorded, so to see it
   again, run `npx context-spy`.
-
-#### When the browser doesn't open
-
-The browser can fail to open, for example on a machine without a graphical
-display. Over SSH, it can open on the remote machine instead. Claude Code isn't
-affected.
-
-context-spy still prints the UI's address, but Claude Code's screen can cover
-it. To know the address in advance, choose the port:
-
-```sh
-CONTEXT_SPY_UI_PORT=9000 npx context-spy claude
-```
-
-Then open `http://localhost:9000` while Claude Code is running. Over SSH,
-forward the port first, for example with `ssh -L 9000:localhost:9000 <host>`.
-Only one session at a time can use a given port.
 
 #### Unsupported setups
 
