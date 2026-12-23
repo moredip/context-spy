@@ -2,11 +2,11 @@
 // Entry point: starts the proxy and the UI server, which share one store.
 // `context-spy claude` also runs Claude Code through them.
 
+import open from 'open';
 import { createStore } from './store.js';
 import { createProxyServer } from './proxy.js';
 import { createUiServer } from './ui-server.js';
 import { runClaude } from './run-claude.js';
-import { openBrowser } from './open-browser.js';
 import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter, isRecorded } from './sessions.js';
 
 // Both servers listen on the loopback interface only. The proxy carries your
@@ -70,7 +70,7 @@ async function wrapClaude() {
   console.error(`context-spy: to watch this session, open ${uiUrl}`);
   // Wait until Claude Code has started. If it can't start, the UI stops.
   const onStart = () => {
-    if (!process.env.CONTEXT_SPY_NO_BROWSER) openBrowser(uiUrl, reportBrowserFailure);
+    if (!process.env.CONTEXT_SPY_NO_BROWSER) open(uiUrl).catch(reportBrowserFailure);
   };
   let exitCode;
   try {
@@ -92,9 +92,9 @@ async function wrapClaude() {
   return exitCode;
 }
 
-function reportBrowserFailure(reason) {
+function reportBrowserFailure(err) {
   heldMessages.push(
-    `context-spy: couldn't open the web UI in your browser: ${reason}. To open it yourself next time, set CONTEXT_SPY_UI_PORT to a port of your choice.`,
+    `context-spy: couldn't open the web UI in your browser: ${err.message}. To open it yourself next time, set CONTEXT_SPY_UI_PORT to a port of your choice.`,
   );
 }
 

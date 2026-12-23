@@ -43,8 +43,8 @@ and you can work with Claude Code more effectively.
 
 ## Usage
 
-You need Node.js 20 or later. context-spy has no dependencies, so `npx`
-runs it without a separate install.
+You need Node.js 20 or later. `npx` runs context-spy without a separate
+install.
 
 There are two ways to use it:
 
@@ -80,9 +80,8 @@ then starts Claude Code with the proxy as its API address. Arguments after
 #### When the browser doesn't open
 
 The browser can fail to open, for example on a machine without a graphical
-display, or on Windows. Over SSH, it can open on the remote machine instead.
-Claude Code isn't affected, and context-spy prints the reason for a failure
-after Claude Code exits.
+display. Over SSH, it can open on the remote machine instead. Claude Code isn't
+affected.
 
 context-spy still prints the UI's address, but Claude Code's screen can cover
 it. To know the address in advance, choose the port:
@@ -119,7 +118,8 @@ to use one of these providers, for example with `CLAUDE_CODE_USE_BEDROCK` or
    npx context-spy
    ```
 
-   To run it from a clone of this repository instead, run `npm start`.
+   To run it from a clone of this repository instead, run `npm install`, and
+   then `npm start`.
 
    It starts two servers on `localhost`: the proxy on port 8787 and the web UI
    on port 8788.

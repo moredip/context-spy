@@ -103,22 +103,21 @@ const reply = async (req, res) => {
   res.end('{"type":"message","id":"msg_test123","role":"assistant","content":[]}');
 };
 
-// Puts a fake browser opener on PATH, under its macOS and Linux names.
+// The `open` package runs macOS's `open` command from PATH, so a fake one can
+// stand in for it. On Linux, the package runs its own copy of xdg-open.
+const NOT_MACOS = process.platform !== 'darwin' && 'needs macOS';
+
 async function addOpener(dir, script) {
-  for (const name of ['open', 'xdg-open']) {
-    const file = path.join(dir, 'bin', name);
-    await writeFile(file, `#!${process.execPath}\n${script}`);
-    await chmod(file, 0o755);
-  }
+  const file = path.join(dir, 'bin', 'open');
+  await writeFile(file, `#!${process.execPath}\n${script}`);
+  await chmod(file, 0o755);
 }
 
-// Keeps the fake `claude` running until the opener has written its file and
-// had time to exit.
+// Keeps the fake `claude` running until the opener has written its file.
 const WAIT_FOR_OPENER = `
 const fs = require('node:fs');
 const deadline = Date.now() + 5000;
 while (!fs.existsSync('opened') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 10));
-await new Promise((r) => setTimeout(r, 200));
 `;
 
 const recorded = (dir) => readdir(path.join(dir, 'sessions', SESSION));
@@ -268,7 +267,7 @@ describe('context-spy claude', { concurrency: 4 }, () => {
       assert.match(run.stderr, /ANTHROPIC_BASE_URL is already set/);
     }));
 
-  test('opens the UI in the browser', () =>
+  test('opens the UI in the browser', { skip: NOT_MACOS }, () =>
     withWrapper(async ({ dir, wrap }) => {
       await addOpener(dir, "require('node:fs').writeFileSync('opened', process.argv[2]);");
       const run = await wrap(WAIT_FOR_OPENER, { env: { CONTEXT_SPY_NO_BROWSER: '' } });
@@ -276,7 +275,7 @@ describe('context-spy claude', { concurrency: 4 }, () => {
       assert.equal(await readFile(path.join(dir, 'opened'), 'utf8'), `http://localhost:${run.uiPort()}`);
     }));
 
-  test("doesn't open the browser when CONTEXT_SPY_NO_BROWSER is set", () =>
+  test("doesn't open the browser when CONTEXT_SPY_NO_BROWSER is set", { skip: NOT_MACOS }, () =>
     withWrapper(async ({ dir, wrap }) => {
       await addOpener(dir, "require('node:fs').writeFileSync('opened', '');");
       const run = await wrap('await new Promise((r) => setTimeout(r, 500));');
@@ -284,15 +283,13 @@ describe('context-spy claude', { concurrency: 4 }, () => {
       await assert.rejects(readFile(path.join(dir, 'opened')), { code: 'ENOENT' });
     }));
 
-  test('reports a browser failure after Claude Code exits', () =>
-    withWrapper(async ({ dir, wrap }) => {
-      await addOpener(dir, "console.error('noise'); require('node:fs').writeFileSync('opened', 'x'); process.exitCode = 3;");
-      const run = await wrap(`${WAIT_FOR_OPENER} process.stderr.write('claude is done');`, {
+  test('reports a browser that cannot be launched after Claude Code exits', { skip: NOT_MACOS }, () =>
+    withWrapper(async ({ wrap }) => {
+      const run = await wrap("await new Promise((r) => setTimeout(r, 300)); process.stderr.write('claude is done');", {
         env: { CONTEXT_SPY_NO_BROWSER: '' },
       });
       assert.equal((await run.closed).code, 0);
-      assert.doesNotMatch(run.stderr, /noise/);
-      assert.match(run.stderr, /claude is done[^]*couldn't open the web UI in your browser: .*exited with code 3/);
+      assert.match(run.stderr, /claude is done[^]*couldn't open the web UI in your browser: .*ENOENT/);
     }));
 
   test('holds log messages until Claude Code exits', () =>
