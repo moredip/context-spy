@@ -5,6 +5,7 @@
 import { createStore } from './store.js';
 import { createProxyServer } from './proxy.js';
 import { createUiServer } from './ui-server.js';
+import { findBaseUrlSettings } from './base-url-check.js';
 import { createSessionsDir, DEFAULT_SESSIONS_DIR, createFailureReporter, isRecorded } from './sessions.js';
 
 // Both servers listen on the loopback interface only. The proxy carries your
@@ -21,6 +22,7 @@ if (command !== undefined && command !== 'claude') {
   console.error(`context-spy: unknown command "${command}".\n\n${USAGE}`);
   process.exit(1);
 }
+if (command === 'claude') refuseExistingBaseUrl();
 
 const config = {
   proxyPort: readPort('CONTEXT_SPY_PROXY_PORT', 8787),
@@ -48,6 +50,16 @@ Proxy:       http://localhost:${ports.proxy} -> ${config.upstream}
 UI:          http://localhost:${ports.UI}
 Sessions:    ${config.sessionsDir}
 Run Claude:  ANTHROPIC_BASE_URL=http://localhost:${ports.proxy} claude`);
+
+function refuseExistingBaseUrl() {
+  const places = findBaseUrlSettings();
+  if (places.length === 0) return;
+  console.error(`context-spy: ANTHROPIC_BASE_URL is already set in:
+${places.map((place) => `  - ${place}`).join('\n')}
+"context-spy claude" sets it to the proxy's address, and doesn't support an existing value yet.
+To continue, remove the existing setting.`);
+  process.exit(1);
+}
 
 async function start(name, port, create) {
   const server = create();
